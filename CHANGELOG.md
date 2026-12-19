@@ -10,6 +10,19 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Requirements 1.3.0] - 2026-12-19
+
+### Added
+
+- Added Curve Fitting requirements, including analytical expressions, weighted component composition, library and custom formulas, and automatic fitting using the Levenberg–Marquardt algorithm.
+- Added curve fitting controls, project JSON model storage, Undo/Redo behavior, and formula export requirements.
+
+### Changed
+
+- Clarified parser and optimizer implementation requirements and documented their limitations.
+- Added new terminology and updated the default settings summary.
+- Renumbered the default settings summary section from 16 to 17.
+
 ## [Requirements 1.2.0] - 2026-12-19
 
 ### Changed

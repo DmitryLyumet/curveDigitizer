@@ -1,6 +1,6 @@
 ## Credits & Disclaimer
 
-Developed by Dimitry S.Lyumet with AI assistance.
+Developed by Dimitry S. Lyumet, with AI assistance.
 
 ### License
 This project is released under the **MIT License**. See the `LICENSE` file for details.
