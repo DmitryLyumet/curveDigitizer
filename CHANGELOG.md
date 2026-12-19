@@ -16,6 +16,17 @@ All notable changes to Curve Digitizer are documented in this file.
 
 - Added the first implementation of **CurveDigitizer.html**, based on **Requirements 1.3.0**.
 
+## [Requirements 1.5.0] - 2026-12-19
+
+### Added
+
+- Added independent color selection for normalized curves and fitted model curves, including the **Same color** option to inherit the source series color.
+
+### Changed
+
+- Renamed `Replace Image…` to `Load Image…` in the File menu and Image format panel without changing its functionality.
+- Updated the project JSON structure and default settings summary.
+
 ## [Requirements 1.4.0] - 2026-12-19
 
 ### Added
