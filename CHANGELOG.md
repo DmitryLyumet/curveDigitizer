@@ -10,6 +10,12 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application Initial] - YYYY-MM-DD
+
+### Added
+
+- Added the first implementation of **CurveDigitizer.html**, based on **Requirements 1.3.0**.
+
 ## [Requirements 1.3.0] - 2026-12-19
 
 ### Added
