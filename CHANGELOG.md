@@ -10,11 +10,23 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
-## [Application Initial] - YYYY-MM-DD
+## [Application Initial] - 2026-12-19
 
 ### Added
 
 - Added the first implementation of **CurveDigitizer.html**, based on **Requirements 1.3.0**.
+
+## [Requirements 1.4.0] - 2026-12-19
+
+### Added
+
+- Added image positioning relative to the fixed grid, including mouse dragging, keyboard controls, and numeric position settings.
+- Added options to temporarily hide the grid in Image mode and the image in Grid mode.
+
+### Changed
+
+- Removed image cropping functionality. The workspace can no longer be reduced below the image dimensions; its size controls only the white background surrounding the image.
+- Updated keyboard shortcuts, project JSON structure, Undo history behavior, and default settings.
 
 ## [Requirements 1.3.0] - 2026-12-19
 
