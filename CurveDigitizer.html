@@ -92,6 +92,7 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
   <button id="bMI" title="Image mode (I)">Image <u>I</u></button>
   <button id="bMG" title="Grid mode (G)">Grid <u>G</u></button>
   <button id="bMD" title="Digitization mode (D)">Digitize <u>D</u></button>
+  <button id="bHide" title="Hide the other layer while adjusting" style="display:none"></button>
   <div class="tsep"></div>
   <button id="bFit" title="Fit (F)">Fit <u>F</u></button>
   <button id="bZo">−</button><span id="zoomLbl">100%</span><button id="bZi">+</button>
@@ -143,7 +144,7 @@ function defAxis(min, max, major) {
 }
 function defaultProject() {
   return {
-    version: '1.3', imageId: null,
+    version: '1.6', imageId: null,
     imgT: {angle: 0, sx: 100, sy: 100, separate: false, W: 1000, H: 700, cx: 500, cy: 350, opacity: 100},
     axes: {x: defAxis(0, 100, 10), y: defAxis(0, 100, 10)},
     minorList: [5, 10, 12.5, 20, 25, 50],
@@ -158,7 +159,7 @@ function defaultProject() {
     renormCfg: {axis: 'x', step: 'minor', method: 'pchip', scope: 'active',
       ss: {p: 0.5, configured: false}, rbf: {lambda: 0, configured: false}},
     settings: {grabR: 6, undoDepth: 100, snap: false},
-    ui: {leftW: 330, rightW: 300, active: null, sort: {col: 'x', dir: 1}, rsortDir: 1}
+    ui: {leftW: 330, rightW: 300, active: null, sort: {col: 'x', dir: 1}, rsortDir: 1, hideGridInImage: false, hideImageInGrid: false}
   };
 }
 const PALETTE = ['#1f4fd1', '#d12b1f', '#14903a', '#9a2bc4', '#d17a00', '#0090a8', '#a0522d', '#555555'];
@@ -167,10 +168,12 @@ function newSeries(title) {
   const color = PALETTE[(P.series.length) % PALETTE.length];
   let n = P.series.length + 1; while (P.series.some(s => s.title === 'Series ' + n)) n++;
   return {id, title: title || ('Series ' + n), color, lw: 1.5, ltype: 'solid', pd: 7, pcolor: color,
-    rlw: 1.5, rltype: 'dash', rshow: true, mlw: 1.5, mltype: 'dot', mshow: true,
+    rlw: 1.5, rltype: 'dash', rshow: true, rsame: true, rcolor: color, mlw: 1.5, mltype: 'dot', mshow: true, msame: true, mcolor: color,
     visible: true, locked: false, connAxis: 'x', points: [], renorm: null, model: null};
 }
 function uid() { return P.nextId++; }
+function rColor(s) { return s.rsame === false ? (s.rcolor || s.color) : s.color; }
+function mColor(s) { return s.msame === false ? (s.mcolor || s.color) : s.color; }
 function activeSeries() { return P.series.find(s => s.id === P.ui.active) || null; }
 function seriesById(id) { return P.series.find(s => s.id === id) || null; }
 
@@ -298,7 +301,8 @@ function endOp() {
 }
 function commit(fn) { beginOp(); try { fn(); } finally { endOp(); } }
 function restore(js) {
-  const ui = {leftW: P.ui.leftW, rightW: P.ui.rightW, sort: P.ui.sort, rsortDir: P.ui.rsortDir};
+  // view settings (not part of undo history) are preserved
+  const u = P.ui, ui = {leftW: u.leftW, rightW: u.rightW, sort: u.sort, rsortDir: u.rsortDir, hideGridInImage: u.hideGridInImage, hideImageInGrid: u.hideImageInGrid};
   P = JSON.parse(js);
   for (const s of P.series) for (const p of s.points) { if (p.x === null) p.x = NaN; if (p.y === null) p.y = NaN; }
   Object.assign(P.ui, ui);
@@ -316,26 +320,33 @@ function rotSize(w, h, deg) {
   const a = deg * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
   return [Math.max(1, Math.ceil(w * c + h * s)), Math.max(1, Math.ceil(w * s + h * c))];
 }
-function imgCorners() {           // corners of rotated+scaled original, canvas coords
+function imgCorners() {           // corners of rotated+scaled+moved original, canvas coords
   const img = curImg(); if (!img) return [];
   const t = P.imgT, a = t.angle * Math.PI / 180, [sx, sy] = scl();
   const w = img.naturalWidth, h = img.naturalHeight, c = Math.cos(a), s = Math.sin(a);
   return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) =>
     ({x: t.cx + (x * c - y * s) * sx, y: t.cy + (x * s + y * c) * sy}));
 }
-function shiftContent(dx, dy) {
+function imgBBox() {              // bounding box of the transformed image (canvas coords)
+  const cs = imgCorners(); if (!cs.length) return null;
+  return {minX: Math.min(...cs.map(p => p.x)), maxX: Math.max(...cs.map(p => p.x)),
+          minY: Math.min(...cs.map(p => p.y)), maxY: Math.max(...cs.map(p => p.y))};
+}
+function shiftContent(dx, dy) {   // shift image AND grid together (working-area resize)
   const t = P.imgT; t.cx += dx; t.cy += dy;
   const f = P.frame; f.l += dx; f.r += dx; f.t += dy; f.b += dy;
 }
-function ensureCanvasFits() {     // canvas grows, never shrinks automatically
-  const cs = imgCorners(); if (!cs.length) return;
+function ensureCanvasFits() {     // working area grows (never shrinks automatically); screen does not jump
+  const b = imgBBox(); if (!b) return;
   const t = P.imgT;
-  const minX = Math.min(...cs.map(p => p.x)), maxX = Math.max(...cs.map(p => p.x));
-  const minY = Math.min(...cs.map(p => p.y)), maxY = Math.max(...cs.map(p => p.y));
-  const L = minX < -0.5 ? Math.ceil(-minX) : 0, T = minY < -0.5 ? Math.ceil(-minY) : 0;
-  if (L || T) { shiftContent(L, T); t.W += L; t.H += T; }
-  if (maxX + L > t.W + 0.5) t.W = Math.ceil(maxX + L);
-  if (maxY + T > t.H + 0.5) t.H = Math.ceil(maxY + T);
+  const L = b.minX < -0.5 ? Math.ceil(-b.minX) : 0, T = b.minY < -0.5 ? Math.ceil(-b.minY) : 0;
+  if (L || T) {
+    shiftContent(L, T); t.W += L; t.H += T;
+    view.panX -= L * view.zoom; view.panY -= T * view.zoom;
+    if (drag && drag.kind === 'imove') { drag.compX = (drag.compX || 0) + L; drag.compY = (drag.compY || 0) + T; }
+  }
+  if (b.maxX + L > t.W + 0.5) t.W = Math.ceil(b.maxX + L);
+  if (b.maxY + T > t.H + 0.5) t.H = Math.ceil(b.maxY + T);
 }
 function bicubic(src, dw, dh) {   // Catmull-Rom separable resampling
   const sw = src.width, sh = src.height;
@@ -371,35 +382,34 @@ function bicubic(src, dw, dh) {   // Catmull-Rom separable resampling
   og.putImageData(od, 0, 0);
   return out;
 }
-function buildProc() {
-  const t = P.imgT;
-  const key = [P.imageId, t.angle, t.sx, t.sy, t.separate, t.W, t.H, t.cx, t.cy, fastPreview].join('|');
-  if (proc.key === key) return proc.canvas;
-  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(t.W)); c.height = Math.max(1, Math.round(t.H));
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-  const img = curImg();
-  if (img) {
-    const w = img.naturalWidth, h = img.naturalHeight, [rw, rh] = rotSize(w, h, t.angle);
-    let src = img, sw = w, sh = h;
-    if (Math.abs(t.angle) > 1e-9) {
-      const rc = document.createElement('canvas'); rc.width = rw; rc.height = rh;
-      const rg = rc.getContext('2d'); rg.fillStyle = '#fff'; rg.fillRect(0, 0, rw, rh);
-      rg.imageSmoothingEnabled = true; rg.imageSmoothingQuality = 'high';
-      rg.translate(rw / 2, rh / 2); rg.rotate(t.angle * Math.PI / 180); rg.drawImage(img, -w / 2, -h / 2);
-      src = rc; sw = rw; sh = rh;
-    }
-    const [sx, sy] = scl(), dw = Math.max(1, Math.round(sw * sx)), dh = Math.max(1, Math.round(sh * sy));
-    if (Math.abs(sx - 1) > 1e-9 || Math.abs(sy - 1) > 1e-9) {
-      if (fastPreview || dw * dh > 40e6) { g.imageSmoothingQuality = 'high'; g.drawImage(src, t.cx - dw / 2, t.cy - dh / 2, dw, dh); }
-      else {
-        let s2 = src;
-        if (!(s2 instanceof HTMLCanvasElement)) { s2 = document.createElement('canvas'); s2.width = sw; s2.height = sh; s2.getContext('2d').drawImage(src, 0, 0); }
-        g.drawImage(bicubic(s2, dw, dh), t.cx - dw / 2, t.cy - dh / 2);
-      }
-    } else g.drawImage(src, t.cx - sw / 2, t.cy - sh / 2);
+/* The transformed image (rotation + resampling) is cached independently of position,
+   so moving the image is cheap; position is applied when drawing. */
+let imgCache = {key: null, canvas: null};
+function transformedImage() {
+  const t = P.imgT, img = curImg(); if (!img) return null;
+  const key = [P.imageId, t.angle, t.sx, t.sy, t.separate, fastPreview].join('|');
+  if (imgCache.key === key) return imgCache.canvas;
+  const w = img.naturalWidth, h = img.naturalHeight, [rw, rh] = rotSize(w, h, t.angle);
+  let src = img, sw = w, sh = h;
+  if (Math.abs(t.angle) > 1e-9) {
+    const rc = document.createElement('canvas'); rc.width = rw; rc.height = rh;
+    const rg = rc.getContext('2d');
+    rg.imageSmoothingEnabled = true; rg.imageSmoothingQuality = 'high';
+    rg.translate(rw / 2, rh / 2); rg.rotate(t.angle * Math.PI / 180); rg.drawImage(img, -w / 2, -h / 2);
+    src = rc; sw = rw; sh = rh;
   }
-  proc = {key, canvas: c};
-  return c;
+  const [sx, sy] = scl(), dw = Math.max(1, Math.round(sw * sx)), dh = Math.max(1, Math.round(sh * sy));
+  let out;
+  if (Math.abs(sx - 1) > 1e-9 || Math.abs(sy - 1) > 1e-9) {
+    if (fastPreview || dw * dh > 40e6) { out = document.createElement('canvas'); out.width = dw; out.height = dh; const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, dw, dh); }
+    else {
+      let s2 = src;
+      if (!(s2 instanceof HTMLCanvasElement)) { s2 = document.createElement('canvas'); s2.width = sw; s2.height = sh; s2.getContext('2d').drawImage(src, 0, 0); }
+      out = bicubic(s2, dw, dh);
+    }
+  } else out = src;
+  imgCache = {key, canvas: out};
+  return out;
 }
 
 /* ===================== Rendering ===================== */
@@ -419,6 +429,8 @@ function titleBoxes() {
   const fs = frameS(), T = P.titles;
   return {x: {x: (fs.l + fs.r) / 2 + T.x.dx, y: fs.b + T.x.dy}, y: {x: fs.l + T.y.dx, y: (fs.t + fs.b) / 2 + T.y.dy}};
 }
+function gridHidden() { return mode === 'image' && P.ui.hideGridInImage; }
+function imageHidden() { return mode === 'grid' && P.ui.hideImageInGrid; }
 let drag = null;     // current drag state (interaction module)
 function draw() {
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -429,13 +441,18 @@ function draw() {
   // white label margin + working area
   ctx.fillStyle = '#fff'; ctx.fillRect(o.x - MARGIN, o.y - MARGIN, t.W * z + 2 * MARGIN, t.H * z + 2 * MARGIN);
   ctx.strokeStyle = '#c8c8c8'; ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeRect(o.x - MARGIN + .5, o.y - MARGIN + .5, t.W * z + 2 * MARGIN, t.H * z + 2 * MARGIN);
-  const pc = buildProc();
-  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, t.opacity / 100));
-  ctx.imageSmoothingEnabled = z < 2;
-  ctx.drawImage(pc, o.x, o.y, pc.width * z, pc.height * z);
-  ctx.restore();
-  ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.strokeRect(o.x, o.y, t.W * z, t.H * z);
-  drawGrid();
+  const ti = transformedImage();
+  if (ti && !imageHidden()) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(o.x, o.y, t.W * z, t.H * z); ctx.clip();
+    ctx.globalAlpha = Math.max(0, Math.min(1, t.opacity / 100));
+    ctx.imageSmoothingEnabled = z < 2;
+    const p = c2s(t.cx - ti.width / 2, t.cy - ti.height / 2);
+    ctx.drawImage(ti, p.x, p.y, ti.width * z, ti.height * z);
+    ctx.restore();
+  }
+  ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.strokeRect(o.x, o.y, t.W * z, t.H * z); ctx.setLineDash([]);
+  if (!gridHidden()) drawGrid();
   drawSeries();
   drawFitOverlay();
   if (mode === 'image') drawImageOverlay();
@@ -506,7 +523,7 @@ function drawSeries() {
     }
     // renormalized curve
     if (s.renorm && s.rshow && s.renorm.pts.length) {
-      setLine({w: s.rlw, type: s.rltype}, s.color);
+      setLine({w: s.rlw, type: s.rltype}, rColor(s));
       const R = s.renorm.pts, ax = s.renorm.axis;
       ctx.beginPath();
       for (let i = 0; i < R.length; i++) {
@@ -540,18 +557,11 @@ function drawSeries() {
 function drawImageOverlay() {
   const cs = imgCorners();
   if (cs.length) {
-    ctx.strokeStyle = '#e07b00'; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); ctx.beginPath();
+    ctx.strokeStyle = '#e07b00'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.beginPath();
     cs.forEach((c, i) => { const q = c2s(c.x, c.y); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
-    for (const c of cs) { const q = c2s(c.x, c.y); ctx.fillStyle = '#e07b00'; ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, Math.PI * 2); ctx.fill(); }
-  }
-  if (drag && drag.kind === 'crop') {
-    const a = c2s(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1)), b = c2s(Math.max(drag.x0, drag.x1), Math.max(drag.y0, drag.y1));
-    const o = c2s(0, 0), e = c2s(P.imgT.W, P.imgT.H);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath(); ctx.rect(Math.min(o.x, a.x) - MARGIN, Math.min(o.y, a.y) - MARGIN, Math.max(e.x, b.x) - Math.min(o.x, a.x) + 2 * MARGIN, Math.max(e.y, b.y) - Math.min(o.y, a.y) + 2 * MARGIN);
-    ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.fill('evenodd');
-    ctx.strokeStyle = '#fff'; ctx.setLineDash([5, 4]); ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.setLineDash([]);
-    ctx.fillStyle = '#000'; ctx.font = '12px Arial'; ctx.fillText(Math.round(Math.abs(drag.x1 - drag.x0)) + ' × ' + Math.round(Math.abs(drag.y1 - drag.y0)), a.x + 4, a.y - 6);
+    for (const c of cs) { const q = c2s(c.x, c.y); ctx.fillStyle = '#e07b00'; ctx.beginPath(); ctx.arc(q.x, q.y, 6, 0, Math.PI * 2); ctx.fill(); }
+    const cc = c2s(P.imgT.cx, P.imgT.cy);
+    ctx.strokeStyle = '#e07b00'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cc.x - 7, cc.y); ctx.lineTo(cc.x + 7, cc.y); ctx.moveTo(cc.x, cc.y - 7); ctx.lineTo(cc.x, cc.y + 7); ctx.stroke();
   }
   if (drag && drag.kind === 'rotate') { ctx.fillStyle = '#000'; ctx.font = 'bold 14px Arial'; ctx.fillText(P.imgT.angle.toFixed(2) + '°', drag.sx + 14, drag.sy - 10); }
 }
@@ -581,8 +591,18 @@ function setMode(m) {
   cv.style.cursor = m === 'digitize' ? 'crosshair' : 'default';
   const map = {image: 'Image', grid: 'Plot Area', digitize: null};
   if (map[m]) selectFmt(map[m]);
-  updateStatus(); render(); buildMenus();
+  updateHideBtn(); updateStatus(); render(); buildMenus();
 }
+/* ---------- layer hiding (spec 6.8) — view setting, not in Undo ---------- */
+function setHide(key, v) { P.ui[key] = v; setDirty(); updateHideBtn(); render(); buildMenus(); if (fmtCur === 'Image' || fmtCur === 'Plot Area') buildFmt(); }
+function updateHideBtn() {
+  const b = $('#bHide');
+  if (mode === 'image') { b.style.display = ''; b.textContent = 'Hide Grid'; b.classList.toggle('on', !!P.ui.hideGridInImage); b.title = 'Hide grid while adjusting the image'; }
+  else if (mode === 'grid') { b.style.display = ''; b.textContent = 'Hide Image'; b.classList.toggle('on', !!P.ui.hideImageInGrid); b.title = 'Hide image while adjusting the grid'; }
+  else b.style.display = 'none';
+}
+$('#bHide').onclick = () => { if (mode === 'image') setHide('hideGridInImage', !P.ui.hideGridInImage); else if (mode === 'grid') setHide('hideImageInGrid', !P.ui.hideImageInGrid); };
+
 function fitView() {
   const W = cv.clientWidth, H = cv.clientHeight, t = P.imgT;
   const z = Math.min((W - 2 * MARGIN - 20) / t.W, (H - 2 * MARGIN - 20) / t.H);
@@ -590,6 +610,7 @@ function fitView() {
   view.panX = (W - t.W * view.zoom) / 2; view.panY = (H - t.H * view.zoom) / 2;
   updateStatus(); render();
 }
+function fitCmd() { fitView(); clearSelection(); }    // Fit button / F / View → Fit: also reset point selection
 function zoomAt(f, sx, sy) {
   const nz = Math.max(0.1, Math.min(32, view.zoom * f)), c = s2c(sx, sy);
   view.zoom = nz; view.panX = sx - c.x * nz; view.panY = sy - c.y * nz; updateStatus(); render();
@@ -621,6 +642,15 @@ function hitLine(s) {
 }
 function inFrame(s) { const f = frameS(); return s.x >= f.l && s.x <= f.r && s.y >= f.t && s.y <= f.b; }
 function hitCorner(s) { const cs = imgCorners(); for (const c of cs) { const q = c2s(c.x, c.y); if (Math.hypot(q.x - s.x, q.y - s.y) < 12) return true; } return false; }
+function inImage(s) {      // point inside the rotated image polygon (screen coords)
+  const cs = imgCorners().map(c => c2s(c.x, c.y)); if (cs.length < 4) return false;
+  let inside = false;
+  for (let i = 0, j = cs.length - 1; i < cs.length; j = i++) {
+    const a = cs[i], b = cs[j];
+    if ((a.y > s.y) !== (b.y > s.y) && s.x < (b.x - a.x) * (s.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
 function hitGridHandle(s) {
   const h = gridHandles();
   for (const k of ['lt', 'rt', 'lb', 'rb', 'l', 'r', 't', 'b']) if (Math.abs(h[k][0] - s.x) <= 7 && Math.abs(h[k][1] - s.y) <= 7) return k;
@@ -630,7 +660,7 @@ function hitGridHandle(s) {
   return null;
 }
 function hitTitle(s) {
-  if (!P.titles.show) return null;
+  if (!P.titles.show || gridHidden()) return null;
   const tb = titleBoxes();
   if (Math.abs(s.x - tb.x.x) <= 40 && Math.abs(s.y - tb.x.y) <= 10) return 'x';
   if (Math.abs(s.x - tb.y.x) <= 10 && Math.abs(s.y - tb.y.y) <= 40) return 'y';
@@ -646,14 +676,19 @@ function addPointAt(sp) {
   if (s0 && s0.locked) { msg('Series "' + s0.title + '" is locked'); return; }
   if (s0 && !s0.visible) { msg('Active series is hidden'); return; }
   const v = s2v(sp.x, sp.y);
-  commit(() => { const s = ensureActiveSeries(); const p = {id: uid(), x: v.x, y: v.y, locked: false}; s.points.push(p); selPts = new Set([p.id]); });
-  const s = activeSeries(), p = s.points[s.points.length - 1];
+  let nid = null;
+  commit(() => { const s = ensureActiveSeries(); const p = {id: uid(), x: v.x, y: v.y, locked: false}; s.points.push(p); nid = p.id; });
+  selectPoint(nid);
+  const s = activeSeries(), p = s.points.find(q => q.id === nid);
   if (oor(p)) msg('Point is outside the grid (out of range) — not added to the table');
 }
 function deletePoint(ser, p) {
   if (ser.locked) { msg('Series is locked'); return; }
   if (p.locked) { msg('Point is locked'); return; }
   commit(() => { ser.points = ser.points.filter(q => q !== p && q.id !== p.id); selPts.delete(p.id); });
+}
+function moveImage(dx, dy) {    // image only; grid, points, titles stay in place
+  P.imgT.cx += dx; P.imgT.cy += dy; ensureCanvasFits();
 }
 
 cv.addEventListener('contextmenu', e => {
@@ -685,7 +720,7 @@ cv.addEventListener('mousedown', e => {
   if (e.button === 1 || (e.button === 0 && spaceDown)) { e.preventDefault(); drag = {kind: 'pan', sx: s.x, sy: s.y, px: view.panX, py: view.panY}; cv.style.cursor = 'grabbing'; return; }
   if (e.button !== 0) return;
   // fit boundary drag (curve fitting window open)
-  const bh = fitWinOpen ? hitBoundary(s) : null;
+  const bh = fitWinOpen && mode === 'digitize' ? hitBoundary(s) : null;
   if (bh) { beginOp(); drag = {kind: 'bound', i: bh.i, d: e.shiftKey}; return; }
   if (mode === 'digitize') {
     const hp = hitPoint(s);
@@ -707,12 +742,16 @@ cv.addEventListener('mousedown', e => {
     return;
   }
   if (mode === 'image') {
-    if (curImg() && hitCorner(s)) {
+    if (!curImg()) return;
+    if (hitCorner(s)) {        // priority: corner → rotate
       beginOp(); const c = c2s(P.imgT.cx, P.imgT.cy);
       drag = {kind: 'rotate', a0: P.imgT.angle, ang0: Math.atan2(s.y - c.y, s.x - c.x), sx: s.x, sy: s.y};
       fastPreview = true; return;
     }
-    const c = s2c(s.x, s.y); drag = {kind: 'crop', x0: c.x, y0: c.y, x1: c.x, y1: c.y};
+    if (inImage(s)) {          // inside → move
+      beginOp(); drag = {kind: 'imove', lx: s.x, ly: s.y}; cv.style.cursor = 'move';
+    }
+    // outside the image: nothing
   }
 });
 function startSeriesDrag(ser, s) {
@@ -748,6 +787,13 @@ window.addEventListener('mousemove', e => {
     }
     updateStatus(s); render(); return;
   }
+  if (k === 'imove') {
+    const dx = (s.x - drag.lx) / view.zoom, dy = (s.y - drag.ly) / view.zoom;
+    drag.lx = s.x; drag.ly = s.y;
+    moveImage(dx, dy);
+    $('#stXY').textContent = 'Image centre: X = ' + P.imgT.cx.toFixed(1) + ' px, Y = ' + P.imgT.cy.toFixed(1) + ' px';
+    render(); return;
+  }
   if (k === 'rotate') {
     const c = c2s(P.imgT.cx, P.imgT.cy);
     let a = drag.a0 + (Math.atan2(s.y - c.y, s.x - c.x) - drag.ang0) * 180 / Math.PI;
@@ -756,7 +802,6 @@ window.addEventListener('mousemove', e => {
     P.imgT.angle = Math.max(-45, Math.min(45, a)); ensureCanvasFits();
     drag.sx = s.x; drag.sy = s.y; render(); return;
   }
-  if (k === 'crop') { const c = s2c(s.x, s.y); drag.x1 = c.x; drag.y1 = c.y; render(); return; }
   if (k === 'bound') { moveBoundary(drag, s); render(); return; }
 });
 window.addEventListener('mouseup', e => {
@@ -766,12 +811,13 @@ window.addEventListener('mouseup', e => {
   if (d.kind === 'point') {
     if (d.active) {
       commit(() => { const p = seriesById(d.sid).points.find(q => q.id === d.pid); p.x = d.cur.x; p.y = d.cur.y; });
+      selectPoint(d.pid);
       const p = seriesById(d.sid).points.find(q => q.id === d.pid); if (oor(p)) msg('Point moved out of range');
     } else {
       const now = Date.now();
       if (lastPtClick && lastPtClick.pid === d.pid && now - lastPtClick.t < 450) {
         lastPtClick = null; const ser = seriesById(d.sid); deletePoint(ser, ser.points.find(q => q.id === d.pid));
-      } else { lastPtClick = {pid: d.pid, t: now}; selPts = new Set([d.pid]); refreshTable(true); render(); }
+      } else { lastPtClick = {pid: d.pid, t: now}; selectPoint(d.pid); }
     }
     return;
   }
@@ -781,18 +827,13 @@ window.addEventListener('mouseup', e => {
     return;
   }
   if (d.kind === 'click') { if (!d.moved && e.target === cv) { lastPtClick = null; addPointAt(s); } return; }
-  if (d.kind === 'title' || d.kind === 'frame' || d.kind === 'bound') { endOp(); return; }
+  if (d.kind === 'title' || d.kind === 'frame' || d.kind === 'bound' || d.kind === 'imove') { endOp(); hover(s, e); return; }
   if (d.kind === 'rotate') { fastPreview = false; endOp(); return; }
-  if (d.kind === 'crop') {
-    const x0 = Math.round(Math.min(d.x0, d.x1)), y0 = Math.round(Math.min(d.y0, d.y1)), x1 = Math.round(Math.max(d.x0, d.x1)), y1 = Math.round(Math.max(d.y0, d.y1));
-    if (x1 - x0 >= 5 && y1 - y0 >= 5) commit(() => { shiftContent(-x0, -y0); P.imgT.W = x1 - x0; P.imgT.H = y1 - y0; });
-    else render();
-  }
 });
 function hover(s, e) {
   if (spaceDown) { cv.style.cursor = 'grab'; return; }
-  if (fitWinOpen && hitBoundary(s)) { cv.style.cursor = 'ew-resize'; return; }
-  if (mode === 'image') cv.style.cursor = curImg() && hitCorner(s) ? ROT_CURSOR : 'crosshair';
+  if (fitWinOpen && mode === 'digitize' && hitBoundary(s)) { cv.style.cursor = 'ew-resize'; return; }
+  if (mode === 'image') cv.style.cursor = !curImg() ? 'default' : hitCorner(s) ? ROT_CURSOR : inImage(s) ? 'move' : 'default';
   else if (mode === 'grid') {
     const t = hitTitle(s); if (t) { cv.style.cursor = 'move'; return; }
     const h = hitGridHandle(s);
@@ -819,7 +860,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     closeCtx(); closeMenus();
     if (drag) {
-      if (drag.kind === 'point' || drag.kind === 'series' || drag.kind === 'crop' || drag.kind === 'click') { drag = null; render(); msg('Cancelled'); }
+      if (drag.kind === 'point' || drag.kind === 'series' || drag.kind === 'click') { drag = null; render(); msg('Cancelled'); }
       else if (pendingSnap !== null) { restore(pendingSnap); pendingSnap = null; drag = null; fastPreview = false; refreshAll(); msg('Cancelled'); }
       return;
     }
@@ -834,10 +875,11 @@ window.addEventListener('keydown', e => {
   if (ctrl && k === 'n') { e.preventDefault(); newProject(); return; }
   if (typing() || ctrl || e.altKey) return;
   if (document.activeElement === $('#tblWrap')) return;
-  if (k === 'i') setMode('image'); else if (k === 'g') setMode('grid'); else if (k === 'd') setMode('digitize'); else if (k === 'f') fitView();
-  else if (mode === 'grid' && e.key.startsWith('Arrow')) {
+  if (k === 'i') setMode('image'); else if (k === 'g') setMode('grid'); else if (k === 'd') setMode('digitize'); else if (k === 'f') fitCmd();
+  else if ((mode === 'grid' || mode === 'image') && e.key.startsWith('Arrow')) {
     e.preventDefault();
     const st = e.shiftKey ? 10 : 1, dx = e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, dy = e.key === 'ArrowUp' ? -st : e.key === 'ArrowDown' ? st : 0;
+    if (mode === 'image') { if (curImg()) commit(() => moveImage(dx, dy)); return; }
     commit(() => {
       const f = P.frame, h = gridSel;
       if (h === 'move') { f.l += dx; f.r += dx; f.t += dy; f.b += dy; }
@@ -895,7 +937,7 @@ function pasteSeries(v) {
   commit(() => {
     const src = JSON.parse(JSON.stringify(seriesClipboard));
     const s = newSeries(src.title + ' copy');
-    Object.assign(s, {color: src.color, lw: src.lw, ltype: src.ltype, pd: src.pd, pcolor: src.pcolor, rlw: src.rlw, rltype: src.rltype, rshow: src.rshow, mlw: src.mlw, mltype: src.mltype, mshow: src.mshow, connAxis: src.connAxis});
+    Object.assign(s, {color: src.color, lw: src.lw, ltype: src.ltype, pd: src.pd, pcolor: src.pcolor, rlw: src.rlw, rltype: src.rltype, rshow: src.rshow, rsame: src.rsame !== false, rcolor: src.rcolor || src.color, mlw: src.mlw, mltype: src.mltype, mshow: src.mshow, msame: src.msame !== false, mcolor: src.mcolor || src.color, connAxis: src.connAxis});
     const cp = src.points.filter(complete);
     const start = cp.length ? orderPts(cp, src.connAxis)[0] : null;
     const dx = start ? v.x - start.x : 0, dy = start ? v.y - start.y : 0;
@@ -955,10 +997,59 @@ function renormRows(s) {
 }
 function renormOutdated(s) { return !!(s && s.renorm && s.renorm.hash !== renormHash(s, s.renorm.axis)); }
 function cellSelected(r, c) { return tsel.rects.some(q => r >= Math.min(q.r0, q.r1) && r <= Math.max(q.r0, q.r1) && c >= Math.min(q.c0, q.c1) && c <= Math.max(q.c0, q.c1)); }
+/* Table selection is bound to POINTS (ids), not to row numbers: after re-sorting,
+   inserting a point or undo, the highlighted rows follow their points. */
+function selSnapshot() {
+  const cells = [], seen = new Set();
+  for (const q of tsel.rects) {
+    for (let r = Math.min(q.r0, q.r1); r <= Math.max(q.r0, q.r1); r++)
+      for (let c = Math.min(q.c0, q.c1); c <= Math.max(q.c0, q.c1); c++) {
+        const k = r + ',' + c; if (seen.has(k)) continue; seen.add(k);
+        if (c < 2) { if (tRows[r]) cells.push({id: tRows[r].id, c}); else cells.push({r, c}); }
+        else cells.push({r, c});                       // X'/Y' cells: by row index
+      }
+  }
+  const a = tsel.act;
+  const act = a ? (a.c < 2 && tRows[a.r] ? {id: tRows[a.r].id, c: a.c} : {r: a.r, c: a.c}) : null;
+  return {cells, act};
+}
+function selRestore(sn) {
+  const idx = new Map(tRows.map((p, i) => [p.id, i]));
+  const rowOf = x => x.id !== undefined ? idx.get(x.id) : x.r;
+  const byRow = new Map();
+  for (const x of sn.cells) { const r = rowOf(x); if (r === undefined) continue; if (!byRow.has(r)) byRow.set(r, new Set()); byRow.get(r).add(x.c); }
+  const rects = [];
+  for (const r of [...byRow.keys()].sort((a, b) => a - b)) {
+    const cols = [...byRow.get(r)].sort((a, b) => a - b);
+    let c0 = cols[0], prev = c0;
+    const flush = c1 => {
+      const last = rects[rects.length - 1];
+      if (last && last.r1 === r - 1 && last.c0 === c0 && last.c1 === c1) last.r1 = r; else rects.push({r0: r, c0, r1: r, c1});
+    };
+    for (let i = 1; i < cols.length; i++) { if (cols[i] !== prev + 1) { flush(prev); c0 = cols[i]; } prev = cols[i]; }
+    flush(prev);
+  }
+  let act = null;
+  if (sn.act) { const r = rowOf(sn.act); if (r !== undefined) act = {r, c: sn.act.c}; }
+  tsel = {rects, act};
+}
+/* Select one point on the plot and in the table (new point, clicked point, dragged point). */
+function selectPoint(id) {
+  const r0 = tRows.findIndex(p => p.id === id);
+  tsel = r0 >= 0 ? {rects: [{r0, c0: 0, r1: r0, c1: 1}], act: {r: r0, c: 0}} : {rects: [], act: null};
+  refreshTable();
+  const r = tRows.findIndex(p => p.id === id);
+  if (r >= 0) { const td = $('#tblWrap').querySelector(`td[data-r="${r}"][data-c="0"]`); if (td) td.scrollIntoView({block: 'nearest'}); }
+  else selPts = new Set([id]);                       // e.g. out-of-range point: ring on the plot only
+  render();
+}
+function clearSelection() { tsel = {rects: [], act: null}; selPts = new Set(); refreshTable(); render(); }
 function refreshTable(scrollToSel) {
   const s = activeSeries(), w = $('#tblWrap');
   const want = scrollToSel ? [...selPts][0] : null;
+  const sn = selSnapshot();
   tRows = buildRows(s); rRows = renormRows(s);
+  selRestore(sn);
   const n = Math.max(tRows.length, rRows.length) + 1;
   const old = renormOutdated(s), N = P.names, st = P.ui.sort, dx = P.tableDec.x, dy = P.tableDec.y;
   const arrow = c => st.col === c ? (st.dir > 0 ? ' ▲' : ' ▼') : '';
@@ -1051,7 +1142,6 @@ TW.addEventListener('keydown', e => {
 });
 TW.addEventListener('paste', e => { if (editing) return; e.preventDefault(); tablePaste(e.clipboardData.getData('text')); });
 function tableSelectAll() { const n = Math.max(tRows.length, rRows.length); if (!n) return; tsel = {rects: [{r0: 0, c0: 0, r1: n - 1, c1: 3}], act: {r: 0, c: 0}}; refreshTable(); render(); }
-
 function paintSel() {
   TW.querySelectorAll('td[data-c]').forEach(td => {
     const r = +td.dataset.r, c = +td.dataset.c;
@@ -1213,6 +1303,11 @@ function fld(kind, get, set, opt = {}) {
   }
   return e;
 }
+function viewCheck(key) {   // view setting checkbox (not in Undo)
+  const e = el('input', {type: 'checkbox', checked: !!P.ui[key]});
+  e.onchange = () => setHide(key, e.checked);
+  return e;
+}
 function lineGroup(title, st) {
   return grp(title,
     row('Show', fld('check', () => st().show, v => st().show = v)),
@@ -1270,7 +1365,8 @@ function buildFmt() {
     row('Top', fld('num', () => P.frame.t, v => P.frame.t = v, {valid: v => v < P.frame.b - 5})),
     row('Right', fld('num', () => P.frame.r, v => P.frame.r = v, {valid: v => v > P.frame.l + 5})),
     row('Bottom', fld('num', () => P.frame.b, v => P.frame.b = v, {valid: v => v > P.frame.t + 5})),
-    el('div', {className: 'small', textContent: 'Grid mode: drag sides/corners or the whole frame; arrow keys move the selected handle by 1 px (Shift: 10 px). Axis values never change.'})));
+    el('div', {className: 'small', textContent: 'Grid mode: drag sides/corners or the whole frame; arrow keys move the selected handle by 1 px (Shift: 10 px). Axis values never change.'})),
+    grp('Display', row('Hide image in Grid mode', viewCheck('hideImageInGrid'))));
   else if (fmtCur.startsWith('Series:')) {
     const id = +fmtCur.slice(7), S = () => seriesById(id), s = S();
     const warn = el('div', {className: 'small', style: 'color:#c00'});
@@ -1288,12 +1384,16 @@ function buildFmt() {
       grp('Points (circle)',
         row('Diameter (px)', fld('num', () => S().pd, v => S().pd = v, {min: 2, max: 30})),
         row('Color', fld('color', () => S().pcolor, v => S().pcolor = v))),
-      grp('Renormalized curve (same color)',
+      grp('Renormalized curve',
         row('Show', fld('check', () => S().rshow, v => S().rshow = v)),
+        row('Same color as series', fld('check', () => S().rsame !== false, v => { if (!v && !S().rcolor) S().rcolor = S().color; S().rsame = v; })),
+        row('Color', Object.assign(fld('color', () => rColor(S()), v => { S().rcolor = v; }), {disabled: s.rsame !== false})),
         row('Width (px)', fld('select', () => S().rlw, v => S().rlw = v, {options: WIDTHS, num: true})),
         row('Type', fld('select', () => S().rltype, v => S().rltype = v, {options: LT}))),
-      grp('Fitted model curve (same color)',
+      grp('Fitted model curve',
         row('Show', fld('check', () => S().mshow, v => S().mshow = v)),
+        row('Same color as series', fld('check', () => S().msame !== false, v => { if (!v && !S().mcolor) S().mcolor = S().color; S().msame = v; })),
+        row('Color', Object.assign(fld('color', () => mColor(S()), v => { S().mcolor = v; }), {disabled: s.msame !== false})),
         row('Width (px)', fld('select', () => S().mlw, v => S().mlw = v, {options: WIDTHS, num: true})),
         row('Type', fld('select', () => S().mltype, v => S().mltype = v, {options: LT}))),
       warn,
@@ -1301,30 +1401,48 @@ function buildFmt() {
         row('X decimals', fld('int', () => P.tableDec.x, v => P.tableDec.x = v, {min: 0, max: 15})),
         row('Y decimals', fld('int', () => P.tableDec.y, v => P.tableDec.y = v, {min: 0, max: 15}))));
   } else if (fmtCur === 'Image') {
-    const T = () => P.imgT;
+    const T = () => P.imgT, bb = imgBBox();
+    const minW = bb ? Math.ceil(bb.maxX - bb.minX - 1e-6) : 1, minH = bb ? Math.ceil(bb.maxY - bb.minY - 1e-6) : 1;
     const cw = el('input', {type: 'text', value: String(Math.round(T().W))}), ch = el('input', {type: 'text', value: String(Math.round(T().H))});
     const an = el('select'); ['TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR'].forEach(a => an.append(el('option', {value: a, textContent: a}))); an.value = 'C';
+    const hint = el('div', {className: 'small', textContent: 'Minimum (image size): ' + minW + ' × ' + minH + ' px. The image is never cropped.'});
     const applyCanvas = () => {
+      cw.classList.remove('bad'); ch.classList.remove('bad');
       const w = parseNum(cw.value), h = parseNum(ch.value);
-      if (!(w >= 1 && h >= 1 && Number.isInteger(w) && Number.isInteger(h))) { cw.classList.add('bad'); ch.classList.add('bad'); return; }
-      const a = an.value, fx = a.includes('L') ? 0 : a.includes('R') ? 1 : 0.5, fy = a.startsWith('T') ? 0 : a.startsWith('B') ? 1 : 0.5;
-      commit(() => { const t = P.imgT; shiftContent((w - t.W) * fx, (h - t.H) * fy); t.W = w; t.H = h; });
+      if (!(w >= 1 && Number.isInteger(w))) { cw.classList.add('bad'); return; }
+      if (!(h >= 1 && Number.isInteger(h))) { ch.classList.add('bad'); return; }
+      const t = P.imgT, a = an.value, fx = a.includes('L') ? 0 : a.includes('R') ? 1 : 0.5, fy = a.startsWith('T') ? 0 : a.startsWith('B') ? 1 : 0.5;
+      const dx = (w - t.W) * fx, dy = (h - t.H) * fy;
+      if (bb) {   // the image must stay completely inside the working area
+        const okX = bb.minX + dx >= -0.5 && bb.maxX + dx <= w + 0.5, okY = bb.minY + dy >= -0.5 && bb.maxY + dy <= h + 0.5;
+        if (!okX) cw.classList.add('bad'); if (!okY) ch.classList.add('bad');
+        if (!okX || !okY) { hint.style.color = '#c00'; hint.textContent = 'The image would be cropped. Minimum: ' + minW + ' × ' + minH + ' px (or choose another anchor / use "Fit to image").'; return; }
+      }
+      commit(() => { shiftContent(dx, dy); t.W = w; t.H = h; });
     };
-    add(grp('Rotation (about image centre)',
-      row('Angle (°, ±45, 0.01)', fld('num', () => T().angle, v => { T().angle = v; ensureCanvasFits(); }, {min: -45, max: 45, round: 2, show: v => v.toFixed(2)})),
-      el('div', {className: 'small', textContent: 'Image mode: grab an image corner (arc cursor) and drag along an arc. Shift = 0.1° steps.'})),
+    const fitToImage = () => { if (!bb) return; commit(() => { const t = P.imgT; shiftContent(-bb.minX, -bb.minY); t.W = minW; t.H = minH; }); };
+    add(grp('Position (centre of the image, working-area px)',
+      row('Centre X', fld('num', () => T().cx, v => { T().cx = v; ensureCanvasFits(); })),
+      row('Centre Y', fld('num', () => T().cy, v => { T().cy = v; ensureCanvasFits(); })),
+      row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { const t = P.imgT; t.cx = t.W / 2; t.cy = t.H / 2; ensureCanvasFits(); })})),
+      el('div', {className: 'small', textContent: 'Image mode: drag inside the image to move it; arrow keys move by 1 px (Shift: 10 px). The grid stays in place.'})),
+      grp('Rotation (about image centre)',
+        row('Angle (°, ±45, 0.01)', fld('num', () => T().angle, v => { T().angle = v; ensureCanvasFits(); }, {min: -45, max: 45, round: 2, show: v => v.toFixed(2)})),
+        el('div', {className: 'small', textContent: 'Image mode: grab an image corner (arc cursor) and drag along an arc. Shift = 0.1° steps.'})),
       grp('Scale (resampling, bicubic)',
         row('Separate X/Y', fld('check', () => T().separate, v => { T().separate = v; if (!v) T().sy = T().sx; ensureCanvasFits(); })),
         row(T().separate ? 'Scale X (%)' : 'Scale (%)', fld('num', () => T().sx, v => { T().sx = v; ensureCanvasFits(); }, {min: 1, max: 1000})),
         ...(T().separate ? [row('Scale Y (%)', fld('num', () => T().sy, v => { T().sy = v; ensureCanvasFits(); }, {min: 1, max: 1000}))] : [])),
-      grp('Working area (crop / white border)',
+      grp('Working area (white border around the image)',
         row('Width (px)', cw), row('Height (px)', ch), row('Anchor', an),
         row('', el('button', {textContent: 'Apply size', onclick: applyCanvas})),
-        el('div', {className: 'small', textContent: 'Image mode: drag a crop rectangle on the canvas; applied on mouse release. Grid moves with the content.'})),
+        row('', el('button', {textContent: 'Fit to image', onclick: fitToImage, disabled: !bb})),
+        hint),
       grp('Display',
-        row('Opacity (%)', fld('num', () => T().opacity, v => T().opacity = v, {min: 0, max: 100}))),
+        row('Opacity (%)', fld('num', () => T().opacity, v => T().opacity = v, {min: 0, max: 100})),
+        row('Hide grid in Image mode', viewCheck('hideGridInImage'))),
       grp('Image file',
-        row('', el('button', {textContent: 'Replace Image…', onclick: () => pickImage(true)})),
+        row('', el('button', {textContent: 'Load Image…', onclick: () => pickImage(true)})),
         el('div', {className: 'small', textContent: P.imageId ? ('Original: ' + IMG[P.imageId].img.naturalWidth + ' × ' + IMG[P.imageId].img.naturalHeight + ' px, ' + IMG[P.imageId].format) : 'No image loaded'})));
   }
 }
@@ -1336,13 +1454,15 @@ function buildMenus() {
   const s = activeSeries();
   const M = {
     File: [['New', 'Ctrl+N', newProject], ['Open…', 'Ctrl+O', openProject], ['Save', 'Ctrl+S', save], ['Save As…', 'Ctrl+Shift+S', saveAs], '-',
-      ['Replace Image…', '', () => pickImage(true)], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
+      ['Load Image…', '', () => pickImage(true)], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
       ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied — click the table and press Ctrl+V'))],
       ['Delete', 'Del', tableDelete], ['Select All', 'Ctrl+A', tableSelectAll]],
-    View: [['Fit', 'F', fitView], ['Zoom In', '', () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2)], ['Zoom Out', '', () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2)], '-',
+    View: [['Fit', 'F', fitCmd], ['Zoom In', '', () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2)], ['Zoom Out', '', () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2)], '-',
       [(P.imgT.opacity > 0 ? 'Hide' : 'Show') + ' Image', '', () => commit(() => { P.imgT.opacity = P.imgT.opacity > 0 ? 0 : 100; })],
-      [(P.grid.majorX.show || P.grid.majorY.show ? 'Hide' : 'Show') + ' Grid', '', () => commit(() => { const v = !(P.grid.majorX.show || P.grid.majorY.show); for (const k of ['majorX', 'majorY', 'minorX', 'minorY']) P.grid[k].show = v; })]],
+      [(P.grid.majorX.show || P.grid.majorY.show ? 'Hide' : 'Show') + ' Grid', '', () => commit(() => { const v = !(P.grid.majorX.show || P.grid.majorY.show); for (const k of ['majorX', 'majorY', 'minorX', 'minorY']) P.grid[k].show = v; })], '-',
+      [(P.ui.hideGridInImage ? '☑ ' : '☐ ') + 'Hide Grid in Image Mode', '', () => setHide('hideGridInImage', !P.ui.hideGridInImage)],
+      [(P.ui.hideImageInGrid ? '☑ ' : '☐ ') + 'Hide Image in Grid Mode', '', () => setHide('hideImageInGrid', !P.ui.hideImageInGrid)]],
     Mode: [[(mode === 'image' ? '● ' : '') + 'Image', 'I', () => setMode('image')], [(mode === 'grid' ? '● ' : '') + 'Grid', 'G', () => setMode('grid')], [(mode === 'digitize' ? '● ' : '') + 'Digitization', 'D', () => setMode('digitize')]],
     Series: [['New', '', newSeriesCmd], ['Rename…', '', () => s && renameSeries(s.id), !s], ['Duplicate (Copy)', '', () => { seriesClipboard = JSON.parse(JSON.stringify(s)); msg('Copied — right-click the grid → Paste Series'); }, !s],
       ['Delete', '', () => s && deleteSeries(s.id), !s || (s && s.locked)], ['Lock / Unlock', '', () => commit(() => { activeSeries().locked = !activeSeries().locked; }), !s],
@@ -1360,12 +1480,11 @@ function buildMenus() {
       dd.append(d);
     }
     m.append(dd);
-    m.onclick = () => { const o = m.classList.contains('open'); closeMenus(); if (!o) { buildMenusState(); m.classList.add('open'); } };
+    m.onclick = () => { const o = m.classList.contains('open'); closeMenus(); if (!o) m.classList.add('open'); };
     m.onmouseenter = () => { if (document.querySelector('.menu.open') && !m.classList.contains('open')) { closeMenus(); m.classList.add('open'); } };
     bar.append(m);
   }
 }
-function buildMenusState() {}
 window.addEventListener('mousedown', e => { if (!e.target.closest('.menu')) closeMenus(); });
 function updateStatus(s, val) {
   $('#stMode').textContent = 'Mode: ' + ({image: 'Image', grid: 'Grid', digitize: 'Digitization'})[mode];
@@ -1382,7 +1501,7 @@ function updateStatus(s, val) {
 function refreshAll() {
   if (!seriesById(P.ui.active) && P.series.length) P.ui.active = P.series[0].id;
   document.documentElement.style.setProperty('--lw', P.ui.leftW + 'px'); document.documentElement.style.setProperty('--rw', P.ui.rightW + 'px');
-  refreshLeft(); buildFmt(); buildMenus(); updateStatus(); render();
+  refreshLeft(); buildFmt(); buildMenus(); updateHideBtn(); updateStatus(); render();
   if (fitWinOpen) refreshFitWin();
 }
 
@@ -1448,10 +1567,10 @@ async function setImageFile(file, replace) {
   let id; try { id = await registerImage(url, fmtName); } catch (e) { alert(e.message); return; }
   const img = IMG[id].img, w = img.naturalWidth, h = img.naturalHeight;
   if (replace && P.imageId) {
-    commit(() => {                         // keep series/grid/axes; reset transforms; frame stays
+    commit(() => {                         // keep series/grid/axes; reset transforms, position and working area; frame stays
       P.imageId = id; Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, W: w, H: h, cx: w / 2, cy: h / 2});
     });
-    msg('Image replaced — fit the grid to the new image (Grid mode)');
+    msg('New image loaded — fit the grid to the new image (Grid mode)');
   } else {
     commit(() => {
       P.imageId = id; Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, W: w, H: h, cx: w / 2, cy: h / 2});
@@ -1469,7 +1588,7 @@ function projectToJSON() {
   const o = JSON.parse(JSON.stringify(P));
   o.image = P.imageId ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
   for (const s of o.series) for (const p of s.points) p.outOfRange = oor(p);
-  o.version = '1.3';
+  o.version = '1.6';
   return JSON.stringify(o);
 }
 async function projectFromText(txt, name) {
@@ -1485,13 +1604,13 @@ async function projectFromText(txt, name) {
   delete o.image;
   for (const s of o.series) for (const p of s.points) { delete p.outOfRange; if (p.x === null) p.x = NaN; if (p.y === null) p.y = NaN; }
   P = o; undoStack = []; redoStack = []; fileName = name || 'project.json'; clearDirty();
-  proc.key = null; refreshAll(); fitView(); msg('Project opened: ' + fileName);
+  imgCache.key = null; refreshAll(); fitView(); msg('Project opened: ' + fileName);
 }
 function confirmDiscard() { return !dirty || confirm('There are unsaved changes. Discard them?'); }
 function newProject() {
   if (!confirmDiscard()) return;
   P = defaultProject(); undoStack = []; redoStack = []; fileHandle = null; fileName = 'project.json'; clearDirty();
-  refreshAll(); fitView(); msg('New project — load an image (File → Replace Image… or drag & drop)');
+  refreshAll(); fitView(); msg('New project — load an image (File → Load Image… or drag & drop)');
   pickImage(false);
 }
 async function openProject() {
@@ -1572,7 +1691,7 @@ center.addEventListener('drop', async e => {
   const f = e.dataTransfer.files[0]; if (!f) return;
   if (/\.json$/i.test(f.name) || f.type === 'application/json') { if (!confirmDiscard()) return; await projectFromText(await f.text(), f.name); fileHandle = null; return; }
   if (!imgFormatOk(f)) { alert('Unsupported file. Drop BMP, JPEG, PNG or a project .json'); return; }
-  if (P.imageId) { if (!confirm('Replace the current image? Series, grid and formatting are kept.')) return; setImageFile(f, true); }
+  if (P.imageId) { if (!confirm('Load this image instead of the current one? Series, grid and formatting are kept.')) return; setImageFile(f, true); }
   else setImageFile(f, false);
 });
 /* ===================== Interpolators & Renormalization ===================== */
@@ -1690,7 +1809,6 @@ function renormSeries(s, axis, step, method, cfg) {
   const o = axis === 'x' ? 'y' : 'x';
   const pts = orderPts(goodPts(s), axis);
   if (pts.length < 2) return null;
-  // groups with equal leading value, pieces split at groups
   const groups = [];
   for (const p of pts) { const g = groups[groups.length - 1]; if (g && Math.abs(g.v - p[axis]) <= 1e-12 * Math.max(1, Math.abs(p[axis]))) g.pts.push(p); else groups.push({v: p[axis], pts: [p]}); }
   const pieces = []; let cur = [];
@@ -1813,7 +1931,7 @@ function exprParams(ast, set = new Set()) {
   return set;
 }
 const JSF = {exp: 'Math.exp', ln: 'Math.log', log10: 'Math.log10', sqrt: 'Math.sqrt', pow: 'Math.pow', abs: 'Math.abs', sin: 'Math.sin', cos: 'Math.cos', tanh: 'Math.tanh', max: 'Math.max', min: 'Math.min',
-  _lnz: '_lnz', _sign: 'Math.sign', _sel: '_sel', _ln10: '_ln10'};
+  _lnz: '_lnz', _sign: 'Math.sign', _sel: '_sel'};
 function toJS(a) {
   switch (a.t) {
     case 'n': return '(' + a.v + ')';
@@ -2026,7 +2144,7 @@ function initComp(m, c, pts) {
   if (cc.ok) for (const n of cc.names) if (!m.params[n]) {
     const v = P0[n] !== undefined && Number.isFinite(P0[n]) ? P0[n] : 1;
     m.params[n] = {v, frozen: false, lo: v - Math.max(Math.abs(v), 1e-3) * 2, hi: v + Math.max(Math.abs(v), 1e-3) * 2};
-  } else if (cc.ok) {}
+  }
 }
 function gcParams(m) {
   const used = new Set(); for (const c of m.comps) { const cc = compileComp(c); if (cc.ok) cc.names.forEach(n => used.add(n)); else return; }
@@ -2134,7 +2252,6 @@ async function runFit(which) {
     }
     const sc = score(); if (better(sc, best.sc)) best = {sc, sv: save()};
     if (best.sc.nv === 0) break;
-    // re-weighting: increase weight of points violating their tolerance
     const V = pvals(m); let any = false;
     pts.forEach((p, i) => { const e = Math.abs(modelY(m, cc, V, p.a) - p.f) / epsOf(p); if (e > 1) { wt[i] *= Math.min(4, Math.sqrt(e) + 0.5); any = true; } });
     if (!any) break;
@@ -2149,7 +2266,7 @@ async function runFit(which) {
   setFitStatus((fitStop ? 'Stopped. ' : '') + (ev.ok ? '✔ Target reached: all points within tolerance.' : '✖ Target not reached: ' + ev.nv + ' point(s) out of tolerance (best result kept).'));
 }
 function recommend(s, m, ev) {
-  const recs = [], cc = modelCompiled(m), V = pvals(m), A = P.axes[m.dir === 'xy' ? 'x' : 'y'], F = P.frame;
+  const recs = [], A = P.axes[m.dir === 'xy' ? 'x' : 'y'], F = P.frame;
   const px = (A.max - A.min) / ((m.dir === 'xy' ? F.r - F.l : F.b - F.t) || 1);
   ev.fr.forEach((fr, k) => {
     if (!fr.nv) return;
@@ -2214,7 +2331,7 @@ function drawModelCurve(s) {
   const m = s.model, cc = modelCompiled(m); if (cc.some(c => !c.ok)) return;
   const d = fitData(s, m); if (d.pts.length < 2) return;
   const V = pvals(m), lo = d.pts[0].a, hi = d.pts[d.pts.length - 1].a, off = seriesOffset(s);
-  setLine({w: s.mlw, type: s.mltype}, s.color); ctx.beginPath();
+  setLine({w: s.mlw, type: s.mltype}, mColor(s)); ctx.beginPath();
   let pen = false;
   for (let i = 0; i <= 600; i++) {
     const a = lo + (hi - lo) * i / 600, f = modelY(m, cc, V, a);
@@ -2292,7 +2409,6 @@ function refreshFitWin() {
   if (!s.model) { body.append(el('div', {textContent: 'This series has no model. '}), el('button', {textContent: 'Create model', onclick: () => commit(() => { activeSeries().model = createModel(activeSeries()); })})); return; }
   const m = s.model, cc = modelCompiled(m), dis = fitBusy;
   const d = fitData(s, m);
-  // general
   const src = el('select'); [['xy', 'Source points X/Y'], ['r', "Renormalized X'/Y'"]].forEach(([v, t]) => src.append(el('option', {value: v, textContent: t}))); src.value = m.source;
   src.onchange = () => { if (src.value === 'r' && !s.renorm) { alert('This series has no renormalized data.'); src.value = m.source; return; } mcommit(mm => { mm.source = src.value; }); };
   const dir = el('select'); [['yx', 'y(x)'], ['xy', 'x(y)']].forEach(([v, t]) => dir.append(el('option', {value: v, textContent: t}))); dir.value = m.dir;
@@ -2308,7 +2424,6 @@ function refreshFitWin() {
   body.append(grp('Model', gen));
   if (d.excluded.length) body.append(el('div', {className: 'rec', textContent: `⚠ ${d.excluded.length} point(s) on vertical sections (equal argument) are excluded from fitting and checking: ` + d.excluded.slice(0, 8).map(p => '(' + full(+p.a.toPrecision(6)) + ', ' + full(+p.f.toPrecision(6)) + ')').join(' ') + (d.excluded.length > 8 ? ' …' : '')}));
   if (m.hash && m.hash !== fitHash(s, m)) body.append(el('div', {className: 'rec', textContent: '⚠ Model is outdated: source data changed after the last fit. Press "Check" or fit again.'}));
-  // fragments
   const ft = el('table', {className: 'ft2'});
   ft.append(el('tr', {}, ...['Fit', '#', 'Component', 'Formula', 'ε (tolerance)', '|Δ|max', 'Out', ''].map(t => el('th', {textContent: t}))));
   m.comps.forEach((c, k) => {
@@ -2334,7 +2449,6 @@ function refreshFitWin() {
   });
   body.append(grp('Fragments (one smooth expression: Σ w_k(x)·f_k(x), Σ w_k = 1)', ft,
     el('div', {className: 'small', textContent: 'Custom formula: variable x, any parameter names, + − * / ^ ( ), functions exp ln log10 sqrt pow abs sin cos tanh max min ("," separates arguments); x0 = zero point. Decimal separator: point only.'})));
-  // boundaries
   if (m.bounds.length) {
     const bt = el('table', {className: 'ft2'});
     bt.append(el('tr', {}, ...['Boundary', 'c (position)', 'Freeze c', 'd (transition width)', 'Freeze d'].map(t => el('th', {textContent: t}))));
@@ -2346,9 +2460,8 @@ function refreshFitWin() {
       fc.onchange = () => mcommit(mm => { mm.bounds[i].fc = fc.checked; }); fd.onchange = () => mcommit(mm => { mm.bounds[i].fd = fd.checked; });
       bt.append(el('tr', {}, el('td', {textContent: 'c' + (i + 1) + ' / d' + (i + 1)}), el('td', {}, ci), el('td', {}, fc), el('td', {}, di), el('td', {}, fd)));
     });
-    body.append(grp('Boundaries (drag the orange lines on the plot; Shift+drag = transition width)', bt));
+    body.append(grp('Boundaries (Digitization mode: drag the orange lines on the plot; Shift+drag = transition width)', bt));
   }
-  // parameters
   const pt = el('table', {className: 'ft2'});
   pt.append(el('tr', {}, ...['Param', 'Value', 'Slider', 'Min', 'Max', 'Freeze'].map(t => el('th', {textContent: t}))));
   const order = []; cc.forEach(c => c.ok && c.names.forEach(n => { if (!order.includes(n) && m.params[n]) order.push(n); }));
@@ -2367,7 +2480,6 @@ function refreshFitWin() {
     pt.append(el('tr', {}, el('td', {textContent: n}), el('td', {}, vi), el('td', {}, sl), el('td', {}, lo), el('td', {}, hi), el('td', {}, fr)));
   }
   body.append(grp('Parameters (manual tuning: the curve updates immediately)', pt));
-  // actions
   const ib = el('input', {type: 'checkbox', checked: fitInclBounds}); ib.onchange = () => { fitInclBounds = ib.checked; };
   const act = el('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center'},
     el('button', {textContent: 'Fit Fragment', disabled: dis, onclick: () => runFit('frag')}),
@@ -2378,11 +2490,9 @@ function refreshFitWin() {
     el('button', {textContent: 'Reset model', disabled: dis, onclick: () => { if (confirm('Re-create the model with default settings?')) commit(() => { const a = activeSeries(); a.model = createModel(a); fitRecs = []; }); }}),
     el('button', {textContent: 'Delete model', disabled: dis, onclick: () => { if (confirm('Delete the model of this series?')) { commit(() => { activeSeries().model = null; }); closeFitWin(); } }}));
   body.append(grp('Fitting (pointwise criterion |y_model(Xi) − Yi| ≤ ε_k for every point)', act, el('div', {id: 'fitStatus', style: 'margin-top:4px;font-weight:600', textContent: fitStatusTxt})));
-  const rc = el('div', {id: 'fitRecs'}); body.append(rc);
-  // residuals
+  body.append(el('div', {id: 'fitRecs'}));
   const rp = el('canvas', {id: 'resCv', width: 560, height: 120, style: 'width:560px;height:120px;border:1px solid #ddd'});
   body.append(grp('Residuals Δ = model − data (bands: ±ε_k)', rp));
-  // output
   const ce = el('input', {type: 'text', value: xlConst, style: 'width:60px'}), ae = el('input', {type: 'text', value: xlArg, style: 'width:60px'});
   ce.onchange = () => { xlConst = ce.value.trim().toUpperCase(); ce.value = xlConst; }; ae.onchange = () => { xlArg = ae.value.trim().toUpperCase(); ae.value = xlArg; };
   const out = el('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center'},
@@ -2432,7 +2542,7 @@ function refreshFitResults() {
 }
 /* ===================== Init ===================== */
 $('#bMI').onclick = () => setMode('image'); $('#bMG').onclick = () => setMode('grid'); $('#bMD').onclick = () => setMode('digitize');
-$('#bFit').onclick = fitView; $('#bZi').onclick = () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2); $('#bZo').onclick = () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2);
+$('#bFit').onclick = fitCmd; $('#bZi').onclick = () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2); $('#bZo').onclick = () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2);
 $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bRenorm').onclick = renormDialog; $('#bFitCurve').onclick = openFitWin;
 $('#bNewS').onclick = newSeriesCmd;
 cv.tabIndex = 0;
@@ -2441,7 +2551,7 @@ const _refreshAll = refreshAll;
 refreshAll = function () { updateFitBad(); _refreshAll(); };
 P = defaultProject();
 refreshAll(); setMode('digitize'); fitView(); clearDirty();
-msg('Load an image: File → New / Replace Image…, or drag & drop BMP / JPEG / PNG onto the working area');
+msg('Load an image: File → New / Load Image…, or drag & drop BMP / JPEG / PNG onto the working area');
 
 </script>
 </body>
