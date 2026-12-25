@@ -10,6 +10,11 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application 1.7.6] - 2026-12-25
+
+### Fixed
+- **Internal & Logic Fixes:** Stability improvements and under-the-hood fixes (canvas rendering, calculation logic, or modal dialogs) with no changes to the main toolbar layout.
+
 ## [Application 1.7.5] - 2026-12-25
 
 ### Fixed

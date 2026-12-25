@@ -2730,19 +2730,28 @@ function excelLayout(s, m, fnCell, argCell, includeArg = true) {
   const terms = parts.map((p, k) => N === 1 ? '(' + p + ')' : (k === 0 ? `0.5*(1-${T(0)})` : k === N - 1 ? `0.5*(1+${T(N - 2)})` : `0.5*(${T(k - 1)}-${T(k)})`) + '*(' + p + ')');
   const formula = '=' + terms.join('+') + (m.forceZero ? '-' + ref.F0 : '');
 
-  // Блок для копирования: константы в ccol с F.r, аргументы в acol с R.r, формула в ccol на строке R.r
-//  const maxCol = includeArg ? Math.max(F.c, R.c) : F.c;
-//  const lastRow = includeArg ? Math.max(F.r + vals.length - 1, R.r + args.length - 1) : Math.max(F.r + vals.length - 1, R.r);
-  const maxCol = Math.max(F.c, R.c);
-  const lastRow = Math.max(F.r + vals.length - 1, R.r + args.length - 1);
-  const grid = Array.from({length: lastRow + 1}, () => new Array(maxCol).fill(''));
+  let block;
+  if (includeArg) {
+    const maxCol = Math.max(F.c, R.c);
+    const lastRow = Math.max(F.r + vals.length - 1, R.r + args.length - 1);
+    const grid = Array.from({length: lastRow + 1}, () => new Array(maxCol).fill(''));
+    vals.forEach((v, i) => { grid[F.r + i][F.c - 1] = full(v); });
+    args.forEach((a, i) => { grid[R.r + i][R.c - 1] = full(a); });
+    if (args.length > 0) grid[R.r][F.c - 1] = formula;
+    block = grid.slice(1).map(row => row.join('\t')).join('\r\n');
+  } else {
+    const startRow = Math.min(F.r, args.length > 0 ? R.r : F.r);
+    const endRow = Math.max(F.r + vals.length - 1, args.length > 0 ? R.r : F.r);
+    const rows = [];
+    for (let r = startRow; r <= endRow; r++) {
+      const vi = r - F.r;
+      if (vi >= 0 && vi < vals.length) rows.push(full(vals[vi]));
+      else if (args.length > 0 && r === R.r) rows.push(formula);
+      else rows.push('');
+    }
+    block = rows.join('\r\n');
+  }
 
-  vals.forEach((v, i) => { grid[F.r + i][F.c - 1] = full(v); });
-//  if (includeArg) args.forEach((a, i) => { grid[R.r + i][R.c - 1] = full(a); });
-  args.forEach((a, i) => { grid[R.r + i][R.c - 1] = full(a); });
-  if (args.length > 0) grid[R.r][F.c - 1] = formula;
-
-  const block = grid.slice(1).map(row => row.join('\t')).join('\r\n');
   return {block, formula, map, firstArg: arg, formulaCell: ccol + r0, nArgs: args.length};
 }
 
@@ -3045,6 +3054,7 @@ const btnsBox = el('div', {style: 'display:flex;flex-wrap:wrap;gap:4px;align-ite
   el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel block', onclick: () => { const md = mdl(); const incArg = md.copyArg !== false; const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17', incArg); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.block).then(() => msg(incArg ? 'Excel block copied' : 'Excel block copied (without arguments)')); }}),
   el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel formula', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')')); }})
 );
+
 
 const out = el('div', {style: 'display:flex;flex-wrap:nowrap;gap:8px;align-items:flex-start'},
   cellsBox,
