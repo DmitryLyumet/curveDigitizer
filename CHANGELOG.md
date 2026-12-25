@@ -10,6 +10,11 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application 1.7.3] - 2026-12-25
+
+### Changed
+- **Refactoring**
+
 ## [Requirements 1.7.2] - 2026-12-25
 
 ### Added
