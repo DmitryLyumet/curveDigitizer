@@ -2703,6 +2703,7 @@ function colName(c) { let s = ''; while (c > 0) { const k = (c - 1) % 26; s = St
 
 /* Excel layout (spec 16.12): from Start cell down — constant VALUES only, one blank row, then the argument values
    of the fitted data; the formula is in the next column opposite the first argument (user fills it down). */
+//function excelLayout(s, m, fnCell, argCell, includeArg = true) {
 function excelLayout(s, m, fnCell, argCell) {
   const F = cellAddr(fnCell || 'E1'); if (!F) return null;
   const R = cellAddr(argCell || 'A17'); if (!R) return null;
@@ -2731,11 +2732,14 @@ function excelLayout(s, m, fnCell, argCell) {
   const formula = '=' + terms.join('+') + (m.forceZero ? '-' + ref.F0 : '');
 
   // Блок для копирования: константы в ccol с F.r, аргументы в acol с R.r, формула в ccol на строке R.r
+//  const maxCol = includeArg ? Math.max(F.c, R.c) : F.c;
+//  const lastRow = includeArg ? Math.max(F.r + vals.length - 1, R.r + args.length - 1) : Math.max(F.r + vals.length - 1, R.r);
   const maxCol = Math.max(F.c, R.c);
   const lastRow = Math.max(F.r + vals.length - 1, R.r + args.length - 1);
   const grid = Array.from({length: lastRow + 1}, () => new Array(maxCol).fill(''));
 
   vals.forEach((v, i) => { grid[F.r + i][F.c - 1] = full(v); });
+//  if (includeArg) args.forEach((a, i) => { grid[R.r + i][R.c - 1] = full(a); });
   args.forEach((a, i) => { grid[R.r + i][R.c - 1] = full(a); });
   if (args.length > 0) grid[R.r][F.c - 1] = formula;
 
@@ -3023,23 +3027,38 @@ function refreshFitWin() {
 
   // ---- Output ----
 
-  const fnIn = el('input', {type: 'text', value: m.start || 'E1', className: 'bhInput', style: 'width:74px'});
+  const fnIn = el('input', {type: 'text', value: m.start || 'E1', className: 'bhInput', style: 'width:48px'});
   fnIn.onchange = () => { const v = fnIn.value.trim().toUpperCase(); if (!cellAddr(v)) { fnIn.classList.add('bad'); return; } fnIn.classList.remove('bad'); mcommit(mm => { mm.start = v; }); };
 
-  const argIn = el('input', {type: 'text', value: m.argStart || 'A17', className: 'bhInput', style: 'width:74px'});
+  const argIn = el('input', {type: 'text', value: m.argStart || 'A17', className: 'bhInput', style: 'width:48px'});
   argIn.onchange = () => { const v = argIn.value.trim().toUpperCase(); if (!cellAddr(v)) { argIn.classList.add('bad'); return; } argIn.classList.remove('bad'); mcommit(mm => { mm.argStart = v; }); };
 
-  const cellsBox = el('div', {style: 'display:grid;grid-template-columns:auto auto;gap:6px 8px;align-items:center'},
-    el('span', {textContent: 'Function'}), fnIn,
-    el('span', {textContent: 'Argument'}), argIn);
+const copyArgCb = el('input', {type: 'checkbox', checked: m.copyArg !== false});
+copyArgCb.onchange = () => { mcommit(mm => { mm.copyArg = copyArgCb.checked; }); };
 
-  const out = el('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center'},
-    cellsBox,
-    el('button', {textContent: 'Validate', title: 'Update the formula and check it against Excel limits on [min, max] of the argument axis', onclick: () => { valRes = {key: valKey(s, m), r: validateExcel(activeSeries(), mdl())}; refreshFitWin(); }}),
-    el('button', {textContent: 'Copy Formula (text)', onclick: () => copyText(textFormula(activeSeries(), mdl())).then(() => msg('Formula copied'))}),
-    el('button', {textContent: 'Copy Excel block', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.block).then(() => msg('Excel block copied')); }}),
-    el('button', {textContent: 'Copy Excel formula', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')')); }}),
-  );
+const argOptBox = el('span', {style: 'display:inline-flex;align-items:center;gap:4px'}, argIn, el('label', {style: 'display:inline-flex;align-items:center;gap:3px;cursor:pointer;user-select:none'}, copyArgCb, el('span', {textContent: 'Copy'}) ));
+
+const cellsBox = el('div', {style: 'display:grid;grid-template-columns:auto auto;gap:6px 8px;align-items:center'}, el('span', {textContent: 'Function'}), fnIn, el('span', {textContent: 'Argument'}), argOptBox );
+
+const btnsBox = el('div', {style: 'display:flex;flex-wrap:wrap;gap:4px;align-items:center'},
+  el('button', {style: 'padding:4px 8px', textContent: 'Validate', title: 'Update the formula and check it against Excel limits on [min, max] of the argument axis', onclick: () => { valRes = {key: valKey(s, m), r: validateExcel(activeSeries(), mdl())}; refreshFitWin(); }}),
+  el('button', {style: 'padding:4px 8px', textContent: 'Copy Formula (text)', onclick: () => copyText(textFormula(activeSeries(), mdl())).then(() => msg('Formula copied'))}),
+  el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel block', onclick: () => { const md = mdl(); const incArg = md.copyArg !== false; const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17', incArg); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.block).then(() => msg(incArg ? 'Excel block copied' : 'Excel block copied (without arguments)')); }}),
+  el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel formula', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')')); }})
+);
+
+const out = el('div', {style: 'display:flex;flex-wrap:nowrap;gap:8px;align-items:flex-start'},
+  cellsBox,
+  btnsBox
+);
+
+//  const out = el('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center'},
+//    cellsBox,
+//    el('button', {textContent: 'Validate', title: 'Update the formula and check it against Excel limits on [min, max] of the argument axis', onclick: () => { valRes = {key: valKey(s, m), r: validateExcel(activeSeries(), mdl())}; refreshFitWin(); }}),
+//    el('button', {textContent: 'Copy Formula (text)', onclick: () => copyText(textFormula(activeSeries(), mdl())).then(() => msg('Formula copied'))}),
+//    el('button', {textContent: 'Copy Excel block', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.block).then(() => msg('Excel block copied')); }}),
+//    el('button', {textContent: 'Copy Excel formula', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')')); }}),
+//  );
   const valBox = el('div', {id: 'valBox'});
   const mapBox = el('div', {id: 'mapBox', className: 'small'});
   const pre = el('pre', {id: 'fitText', style: 'white-space:pre-wrap;font-size:11px;background:#f7f7f7;border:1px solid #ddd;padding:4px;max-height:120px;overflow:auto'});
