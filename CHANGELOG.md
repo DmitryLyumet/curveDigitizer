@@ -10,6 +10,48 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application 1.7.0] - 2026-12-25
+
+### Added
+- **Multi-Series Support:** Added a `Series + New` control to create and manage multiple data series.
+- **Keyboard Shortcuts:** Added hotkeys with visual indicators for core tools: `I` (Image), `G` (Grid), `D` (Digitize), and `F` (Fit).
+- **Direct Actions:** Added quick-access **Renormalize** and **Fit Curve** buttons to the toolbar.
+
+### Changed
+- **Zoom Controls:** Replaced the zoom dropdown menu (`100% ▾`) with step-by-step `−` and `+` buttons.
+- **Toolbar Clarity:** Added explicit text labels to the `↶ Undo` and `↷ Redo` buttons.
+
+###  Removed
+- **Simplified Workspace:** Removed the *Process*, *Normalize*, and *Formulize* workflow tabs in favor of direct action buttons.
+- **Header Cleanup:** Removed *Save*, *Open*, and *Title* controls from the initial empty-state toolbar.
+
+## [Requirements 1.7.0] - 2026-12-25
+
+### Added
+
+- Added requirements for improved Format Pane layout and configuration, including unified Grid settings, enhanced color selection, and line formatting.
+- Introduced the Process mode with Normalize and Formulize operations, separating data processing from point digitization.
+- Added requirements for reorganizing the Toolbar, menus, zoom control, and Series configuration.
+- Extended Formulize requirements with fragment highlighting, automatic tolerance selection, parameter precision control, Excel formula validation, and mathematical formula presentation.
+- Added requirements for improved Excel output layout and validation.
+- Added requirements for Insert Before and Insert After operations in both source and normalized Series tables, including synchronization of inserted rows and data.
+- Added Plot Area configuration options for percentage-based positioning, color, and color intensity.
+- Added a Project Settings option to control operation confirmation prompts.
+
+### Changed
+
+- Renamed Renormalize to Normalize and Fit Curve to Formulize.
+- Renamed and reorganized File and Mode menu commands.
+- Restricted point and curve editing operations to Digitize mode.
+- Updated Series selection and configuration behavior.
+- Clarified point selection behavior for the active Series only.
+
+### Fixed
+
+- Corrected the Normalize requirement for selecting the nearest grid node.
+- Clarified the display boundaries of Formulize fragments.
+- Addressed incorrect fragment boundary visualization and Excel formula overflow issues.
+
 ## [Application 1.6.0] - 2026-12-20
 
 ### Added
