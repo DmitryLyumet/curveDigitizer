@@ -10,6 +10,60 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.1.0] - 2026-12-26
+
+### Added
+- **`Plot name` Title & Background Styling (`Plot Area`, `Horizontal Axis`, `Vertical Axis`):**
+  - Added a configurable **Plot name** title above the plot area (`drawPlotTitle`, default: `Plot`, `14 px` font, white background, `0°` rotation) with controls for text, visibility, font size, background color/transparency, a `None` transparent toggle, X/Y offset, 90° clockwise rotation, and position reset [0.1.19].
+  - Added background color, transparency, and `None` toggle controls for X and Y axis titles (`titleBg`, `titleBgNone`) [0.1.19].
+- **Double-Click Format Navigation in `Grid` Mode:**
+  - Double-clicking **Plot name**, the **X-axis title**, or the **Y-axis title** in `Grid` mode opens **Plot Area**, **Horizontal Axis**, or **Vertical Axis** in the Format Pane without changing element position or settings [0.1.19].
+- **Collapsible Sections in `Formulize` (`fitSection`):**
+  - Made `Formulize` sections collapsible (expanded by default: **Fragments**, **Fitting**, **Output**; collapsed by default: **Boundaries**, **Parameters**, **Residuals**, **Formula**) and saved their state in project JSON (`fitUi.sections`) [0.1.19].
+- **`File → Close Project` Command (`closeProject`):**
+  - Added **Close Project** to close the active project without exiting the app—showing a **Save / Don't Save / Cancel** dialog when unsaved changes exist—and reset the workspace to its initial state (`Image` mode, empty project) [0.1.19].
+- **`Edit → Clear Selection` & Below-Table Click Reset:**
+  - Added **Edit → Clear Selection** (`Ctrl+Shift+A`) and single-click handling on the empty white area below the data table to clear both table cell selection and yellow plot point highlights [0.1.19].
+
+### Changed
+- **Startup & Project-Load Mode Transitions:**
+  - Application now starts in **Image** mode by default [0.1.19].
+  - Opening an existing `.json` project automatically switches to **Process** mode and opens **Series** in the Format Pane [0.1.19].
+- **In-Bounds Point Creation in `Digitize` Mode:**
+  - New points in `Digitize` mode can now only be created inside the **Plot Area** frame (`inFrame(s)`), while double-click deletion of existing points remains available anywhere on the canvas [0.1.19].
+- **Auto-Switch to `Series` on Cell Click:**
+  - Single- or double-clicking any populated cell in `X`, `Y`, `X'`, or `Y'` automatically opens **Series** in the Format Pane [0.1.19].
+- **Canvas & Default Styling Refinements:**
+  - Removed the gray dashed working-area border across all modes [0.1.19, 0.1.20].
+  - Reduced the default point diameter for new series from `7 px` to `5 px` (`pd: 5`) and added backward-compatible project migration (`migrateTo206`) [0.1.19, 0.1.20].
+
+## Requirements [2.1.0] - 2026-12-26
+
+### Added
+- **`Plot name` Title & Background Styling (`Plot Area`, `7.9`, `12.1`):**
+  - Added a configurable **Plot name** title rendered above the plot area (default: `Plot`, `14 px` font, white background, `0°` rotation) with controls for text, font size, 90° clockwise rotation, X/Y offset, background color, transparency, and a `None` transparent-background toggle.
+  - Added background color, transparency, and `None` toggle settings for **Horizontal Axis** and **Vertical Axis** titles.
+- **Double-Click Format Navigation in `Grid` Mode (`2.3`, `4.1`, `7.9`):**
+  - Double-clicking **Plot name**, the **X-axis title**, or the **Y-axis title** in `Grid` mode opens **Plot Area**, **Horizontal Axis**, or **Vertical Axis** in the right-hand Format Pane without altering element position or settings.
+- **Collapsible Sections in `Formulize` (`12.1`, `16.7`):**
+  - Made `Formulize` sections collapsible (expanded by default: **Fragments**, **Fitting**, **Output**; collapsed by default: **Boundaries**, **Parameters**, **Residuals**, **Formula**) and persisted their state in project JSON (`fitUi.sections`).
+- **`File → Close Project` Command (`2.1`, `12.2`):**
+  - Added **Close Project** to close the active project without exiting the app—prompting **Save / Don't Save / Cancel** when unsaved changes exist—and reset the workspace to its initial state (`Image` mode, empty project).
+- **`Edit → Clear Selection` & Below-Table Click Reset (`2.1`, `2.4`, `10`, `10.1`, `13`):**
+  - Added **Edit → Clear Selection** (`Ctrl+Shift+A`) and single-click handling on the empty white area below the data table to clear both table cell selection and yellow plot point highlights.
+
+### Changed
+- **Startup & Project-Load Mode Transitions (`4.1`, `4.2`, `17`):**
+  - Application now starts in **Image** mode by default.
+  - Opening an existing project automatically switches to **Process** mode and selects **Series** in the Format Pane.
+- **In-Bounds Point Creation in `Digitize` Mode (`9.1`, `9.2`):**
+  - New points in `Digitize` mode can now only be placed inside the **Plot Area** frame (clicks outside are ignored), while double-click deletion of existing points remains available anywhere on the canvas.
+- **Auto-Switch to `Series` on Cell Click (`2.3`, `10`):**
+  - Single- or double-clicking any populated cell in `X`, `Y`, `X'`, or `Y'` automatically switches the Format Pane to **Series**.
+- **Canvas & Default Styling Refinements (`8.3`, `17`):**
+  - Removed the gray dashed working-area border across all modes.
+  - Reduced the default point diameter for new series from `7 px` to `5 px`.
+
 ## Application [2.0.5] - 2026-12-26
 
 ### Changed
