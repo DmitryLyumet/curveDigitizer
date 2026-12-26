@@ -12,7 +12,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.2.0';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.2.1';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -152,6 +152,11 @@ table.dt{border-collapse:collapse;width:100%;table-layout:fixed;user-select:none
 .fg{border:1px solid #ddd;border-radius:3px;margin:8px 0;padding:4px 6px 6px}
 .fg>.t{font-weight:600;margin:2px 0 4px;color:#2a4f86}
 .fr{display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:6px;margin:3px 0}
+/* Precision row (Format > Table, spec 11.10): label | format pattern | input; the pattern has the SAME colour as the label */
+.fr.frp{grid-template-columns:2.4em minmax(0,1fr) 54px}
+.fr.frp label,.fr.frp .prPat{color:#222}
+.fr.frp .prPat{font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;user-select:none}
+.fr.frp input[type=text]{text-align:right}
 .fr input[type=text],.fr select{width:100%;font:inherit;padding:1px 3px}
 .fr3{display:grid;grid-template-columns:1fr 0.9fr 0.8fr;align-items:center;gap:6px;margin:3px 0}
 .fr3 input{width:100%;font:inherit;padding:1px 3px}
@@ -2067,6 +2072,21 @@ function sideRow(label, key, horiz) {
   pct.addEventListener('input', () => { pct.value = pct.value.replace(/,/g, '.'); });
   return el('div', {className: 'fr3'}, el('label', {textContent: label}), px, el('span', {style: 'display:flex;gap:3px;align-items:center'}, pct, el('span', {textContent: '%'})));
 }
+/* Format pattern of a precision: the column letter, then "." and as many letters as there are digits: 2 → x.xx, 4 → y.yyyy; 0 → x (no point); X' → x'.xx */
+function precPattern(k, n) {
+  const ch = k.charAt(0), base = (k === 'xr' || k === 'yr') ? ch + "'" : ch;
+  n = Math.max(0, Math.min(15, n | 0));
+  return n > 0 ? base + '.' + ch.repeat(n) : base;
+}
+/* one row of "Precision, digits": [label] [pattern] [input]; the pattern follows the typed value at once when it is valid (0…15) and the stored value otherwise */
+function precRow(k, lab) {
+  const inp = fld('int', () => P.tableDec[k], v => P.tableDec[k] = v, {min: 0, max: 15});
+  const pat = el('span', {className: 'prPat', textContent: precPattern(k, P.tableDec[k]), title: 'Format of the column ' + lab + ': digits after the decimal point'});
+  const show = n => { pat.textContent = precPattern(k, n); };
+  inp.addEventListener('input', () => { const v = parseNum(inp.value); show(Number.isInteger(v) && v >= 0 && v <= 15 ? v : P.tableDec[k]); });
+  inp.addEventListener('blur', () => show(P.tableDec[k]));
+  return el('div', {className: 'fr frp'}, el('label', {textContent: lab}), pat, inp);
+}
 /* ---------- Table element (spec 11.10): default column names (+ Apply to all series) and the four precisions ---------- */
 function tablePane() {
   const nSer = P.series.length;
@@ -2083,7 +2103,7 @@ function tablePane() {
       row('', applyB),
       el('div', {className: 'small', textContent: 'Defaults for new series. To rewrite existing series, press Apply to all series'})),
     grp('Precision, digits',
-      ...COL_KEYS.map(([k, lab]) => row(lab, fld('int', () => P.tableDec[k], v => P.tableDec[k] = v, {min: 0, max: 15}))),
+      ...COL_KEYS.map(([k, lab]) => precRow(k, lab)),
       el('div', {className: 'small', textContent: 'Digits after the decimal point in the table, Ctrl+C and export. Stored values are not rounded'}))];
 }
 /* ---------- Series element: list of series + settings of the active one (spec 8.3, 8.6) ---------- */
