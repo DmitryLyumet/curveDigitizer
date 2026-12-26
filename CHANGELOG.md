@@ -10,6 +10,67 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.0] - 2026-12-26
+
+### Added
+- **Non-Negative Function Constraint (`Non-negative (function ≥ 0)`):**
+  - Added a per-model checkbox (enabled by default) in `Formulize → Model` that enforces `y ≥ 0` over the series data range (~1,000-point check grid; restricted to `x ≥ x0` when *Force zero* is active) [0.1.11].
+  - Implemented penalty-based optimization (`negGrid`, `negScan`, `negScore`) inside `runFit` (`Fit Fragment`, `Fit All`, `Min ε`) so the analytical formula remains smooth and free of `MAX`/`IF` wrappers [0.1.11].
+  - Added live red diagnostics (`▼ negative at …`) during manual tuning when the curve dips below zero, dedicated recommendations in `recommend()`, and a separate status row in `Validate` [0.1.11].
+- **Multi-Series Excel Export Layout (`Function`, `Arguments`, `Copy arguments`):**
+  - Replaced static cell inputs (`E1` / `A17`) with smart dynamic addressing (`xlEff`, `xlFnColOf`) and a per-series **Copy arguments** checkbox [0.1.11, 0.1.12].
+  - When **Copy arguments** is enabled, copies two adjacent columns (`Arguments` + `Function`) with `Function` locked to `Arguments + 1`; when disabled, copies only the `Function` column so multiple series can be stacked side-by-side on a single Excel sheet [0.1.11].
+  - Added cell address validation preventing column collisions or overwriting constant rows [0.1.11].
+
+### Changed
+- **Smart Excel Defaults & Inline `x0`:**
+  - Set default `Arguments` to `A31` (row auto-calculated as `max(31, constants + 2)` to align all series regardless of fragment count `N`), `Function` to `B1` for the first series and `C1`, `D1`, … for subsequent series, with `Copy arguments` enabled only for the first series [0.1.11].
+  - Removed `x0` from the exported constants column; `x0` is now substituted directly as a numeric literal (with parentheses for negative values) in the Excel formula [0.1.11].
+- **Project Version & Migration (`v1.7` → `v1.9`):**
+  - Bumped project schema version to `1.9` and added `migrateTo18()` (resets legacy `start`/`argStart` cells and initializes per-series `copyArg`) and `migrateTo19()` (enables `nonNeg: true` on existing models without altering saved parameters) [0.1.11].
+
+## [Requirements 1.9.0] - 2026-12-26
+
+### Added
+- **Non-Negative Function Constraint (`Non-negative (function ≥ 0)`):** Added a per-model toggle (enabled by default) in the `Formulize` window that enforces `y ≥ 0` across the series data range (~1,000-point grid; or `x ≥ x0` when *Force zero* is active) during optimization without altering or clipping the smooth analytical expression (no `MAX`/`IF` wrappers) [0.1.5].
+- **Strict Optimization Priority & Diagnostics:** `Fit Fragment`, `Fit All`, and `Min ε` strictly enforce non-negativity over point weights [0.1.5]. Manual tuning remains unrestricted and displays a live red indicator (`▼ negative at …`) when the curve dips below zero, along with dedicated recommendations [0.1.5].
+- **Validate Non-Negativity Check:** `Validate` now reports non-negativity compliance on a separate status line [0.1.5].
+
+### Changed
+- **Project Compatibility:** Projects saved in `v1.8` load with `Non-negative` enabled by default without recalculating existing parameters [0.1.5].
+
+## [Requirements 1.8.0] - 2026-12-26
+
+### Added
+- **Multi-Series Excel Sheet Layout (`Function` & `Arguments`):** Replaced the single `Start cell` input in `Formulize → Output` with separate **Function** (first constant cell) and **Arguments** (first argument cell) fields, plus a **Copy arguments** checkbox [0.1.5].
+- **Selective Argument Copying:** Users can copy both columns (`Arguments` + `Function`) for the first series and only the `Function` column for subsequent series to plot multiple curves on a single Excel worksheet without duplicating argument columns [0.1.5].
+- **Address Validation Rules:** Enforced non-overlapping columns and automatic minimum row checks so formulas never overwrite constants [0.1.5].
+
+### Changed
+- **Smart Excel Defaults:** Set default `Arguments` to `A31` (fixed row accommodating up to `N = 5` polynomial fragments + boundaries + `F0`), `Function` to `B1` for the first series and `C1`, `D1`, … for subsequent series, with `Copy arguments` enabled only for the first series [0.1.5].
+- **Inline `x0` Substitution:** `x0` is no longer exported as a separate constant cell; it is substituted directly as a numeric literal into the Excel formula [0.1.5].
+- **Project Compatibility:** Projects saved in `v1.7` automatically reset legacy Excel addresses to the new smart defaults upon loading [0.1.5].
+
+## [Application 1.7.6] - 2026-12-25
+
+### Fixed
+- **Internal & Logic Fixes:** Stability improvements and under-the-hood fixes (canvas rendering, calculation logic, or modal dialogs) with no changes to the main toolbar layout.
+
+## [Application 1.7.5] - 2026-12-25
+
+### Fixed
+- **Internal & Logic Fixes:** Stability improvements and under-the-hood fixes (canvas rendering, calculation logic, or modal dialogs) with no changes to the main toolbar layout.
+
+## [Application 1.7.4] - 2026-12-25
+
+### Fixed
+- **Internal & Logic Fixes:** Stability improvements and under-the-hood fixes (canvas rendering, calculation logic, or modal dialogs) with no changes to the main toolbar layout.
+
+## [Application 1.7.3] - 2026-12-25
+
+### Changed
+- **Refactoring**
+
 ## [Requirements 1.7.2] - 2026-12-25
 
 ### Added
