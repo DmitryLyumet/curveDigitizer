@@ -10,6 +10,34 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.9] - 2026-12-26
+
+### Added
+- **Bulk Series Visibility Toggle (`Select all` / `Deselect`, `8.6`):**
+  - Added a **Select all** / **Deselect** button next to **Add** in `Format → Series` (`#bSelAll`) to show or hide all series in a single Undo step [0.1.19].
+
+### Changed
+- **Grid Mode Format Pane Focus (`2.3`, `4.1`):**
+  - Switching to `Grid` mode (`G`) now automatically opens the **Grid** section in the right-hand Format Pane instead of **Plot Area** [0.1.19, 0.1.20].
+
+### Fixed
+- **Single-Step `Ctrl+Z` / `Ctrl+Y` in Data Table (`13`):**
+  - Removed the duplicate `Ctrl+Z` / `Ctrl+Y` handler on `#tblWrap` so pressing Undo/Redo while focus is inside the table executes strictly one step via the global handler (while preserving native text undo during inline cell/input editing) [0.1.19, 0.1.20].
+- **Color Picker `Transparency` Row Layout (`2.6`):**
+  - Constrained `.cpop .row` (`min-width: 0`) and `.cpop input[type=range]` (`flex: 1 1 0; min-width: 0; width: 60px`) so the label, slider, numeric field, and `%` sign fit cleanly inside the color picker popup without overflowing [0.1.19, 0.1.20].
+- **Formula Preview Spacing (`16.14`):**
+  - Added a non-breaking space (`\u00a0`) after `"at"` in the `Formulize → Formula` explanation line (`F(x0) = the sum above evaluated at x0 = …`) [0.1.19, 0.1.20].
+
+## [Requirements 1.9.9] - 2026-12-26
+
+### Fixed
+- **Single-Step `Ctrl+Z` / `Ctrl+Y` in Data Table (`13`):**
+  - Fixed a double-trigger issue where pressing `Ctrl+Z` or `Ctrl+Y` while focus was inside the data table undid or redid two operations at once; each keypress now strictly performs a single Undo/Redo step regardless of focus (while preserving native text undo during inline cell/input editing).
+- **Color Picker `Transparency` Row Layout (`2.6`):**
+  - Fixed the `Transparency` row inside the color picker popup so the label, slider, numeric input, and `%` sign fit cleanly within the panel width without overflowing.
+- **Formula Preview Spacing (`16.14`):**
+  - Added the missing space between `"at"` and `x0` in the `Formulize → Formula` explanation line (`F(x0) = the sum above evaluated at x0 = …`).
+
 ## [Application [1.9.8] - 2026-12-26
 
 ### Fixed
