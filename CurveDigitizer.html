@@ -82,6 +82,8 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
 #serGrip{height:6px;cursor:row-resize;background:#e4e4e4;border:1px solid #ccc;border-top:none;border-radius:0 0 3px 3px}
 .serHead{display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px}
 .serHead b{color:#2a4f86}
+.serBtns{display:inline-flex;gap:4px;align-items:center}
+.selAllBtn{min-width:84px}
 /* colour button + popup */
 .cbtn{height:22px;width:100%;border:1px solid #999;border-radius:3px;cursor:pointer;padding:2px;background:#fff;display:flex;gap:6px;align-items:center}
 .cbtn:disabled{opacity:.45;cursor:default}
@@ -97,10 +99,10 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
 .cgrid div.cur,.cmore div.cur{outline:2px solid #2a64c4}
 .cmore{display:grid;grid-template-columns:repeat(14,14px);gap:1px;margin-top:4px}
 .cmore div{width:14px;height:12px;border:none}
-.cpop .row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.cpop .row{display:flex;align-items:center;gap:6px;margin-top:6px;min-width:0}
 .cpop .prev{width:44px;height:22px;border:1px solid #777;position:relative}.cpop .prev i{position:absolute;inset:0}
 .cpop .btns{display:flex;justify-content:flex-end;gap:6px;margin-top:8px}
-.cpop input[type=range]{flex:1}
+.cpop input[type=range]{flex:1 1 0;min-width:0;width:60px}
 /* line type dropdown */
 .lbtn{height:22px;width:100%;border:1px solid #999;border-radius:3px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 4px;cursor:pointer}
 .lpop{position:fixed;z-index:300;background:#fff;border:1px solid #888;box-shadow:3px 4px 14px rgba(0,0,0,.3)}
@@ -224,7 +226,7 @@ function defAxis(min, max, major) {
 }
 function defaultProject() {
   return {
-    version: '1.9.8', imageId: null,
+    version: '1.9', imageId: null,
     imgT: {angle: 0, sx: 100, sy: 100, separate: false, W: 1000, H: 700, left: 0, top: 0, transp: 0},
     axes: {x: defAxis(0, 100, 10), y: defAxis(0, 100, 10)},
     minorList: [5, 10, 12.5, 20, 25, 50],
@@ -729,7 +731,7 @@ function setMode(m) {
   $('#bNorm').disabled = $('#bForm').disabled = m !== 'process';
   if (m !== 'process' && fitWinOpen) closeFitWin();          // leaving Process closes the Formulize window (model kept)
   cv.style.cursor = m === 'digitize' ? 'crosshair' : 'default';
-  const map = {image: 'Image', grid: 'Plot Area', digitize: 'Series', process: 'Series'};   // Digitize / Process → Series content
+  const map = {image: 'Image', grid: 'Grid', digitize: 'Series', process: 'Series'};   // the right pane follows the mode (spec 2.3, 4.1)
   if (map[m]) selectFmt(map[m]);
   $('#tblWrap').classList.toggle('ro', m !== 'digitize');
   updateHideBtn(); updateStatus(); refreshTable(); render(); buildMenus();
@@ -1292,8 +1294,7 @@ TW.addEventListener('keydown', e => {
   const ctrl = e.ctrlKey || e.metaKey, k = e.key, sh = e.shiftKey;
   if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); tableSelectAll(); return; }
   if (ctrl && k.toLowerCase() === 'c') { e.preventDefault(); tableCopy(); return; }
-  if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
-  if (ctrl && k.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  /* Ctrl+Z / Ctrl+Y: handled once by the global keyboard handler (the event bubbles up from the table; doing it here too undid TWO steps) */
   if (k === 'Delete') { e.preventDefault(); tableDelete(); return; }
   if (!tsel.act) { if (k.startsWith('Arrow') || k === 'Home' || k === 'End') { e.preventDefault(); goCell(0, 0, false); } return; }
   const cur = sh ? selCorner() : tsel.act;
@@ -1676,7 +1677,13 @@ function scrollSerList() { const a = $('#serList .sl.act'); if (a) a.scrollIntoV
 function seriesPane() {
   const out = [];
   const addB = el('button', {textContent: 'Add', title: 'Add series', onclick: newSeriesCmd});
-  out.push(el('div', {className: 'serHead'}, el('b', {textContent: 'Series'}), addB));
+  /* "Select all" / "Deselect" (spec 8.6): a series is "selected" when it is shown (◉ in the list). All shown → "Deselect" (hides all);
+     none or only some shown → "Select all" (shows all). One Undo step. */
+  const allSel = P.series.length > 0 && P.series.every(x => x.visible);
+  const selB = el('button', {id: 'bSelAll', className: 'selAllBtn', textContent: allSel ? 'Deselect' : 'Select all', disabled: !P.series.length,
+    title: allSel ? 'Hide all series' : 'Show all series',
+    onclick: () => commit(() => { const v = !(P.series.length > 0 && P.series.every(x => x.visible)); P.series.forEach(x => { x.visible = v; }); })});
+  out.push(el('div', {className: 'serHead'}, el('b', {textContent: 'Series'}), el('span', {className: 'serBtns'}, selB, addB)));
   const list = el('div', {id: 'serList', style: 'height:' + (P.ui.serListH || 200) + 'px'});
   const grip = el('div', {id: 'serGrip', title: 'Drag to resize the list'});
   grip.onmousedown = e => {
@@ -3619,7 +3626,7 @@ function mathView(s, m, values) {
     };
     if (values) m.bounds.forEach((b, i) => lines.push(sig(i))); else lines.push(sig(0));
   }
-  if (m.forceZero && !values) lines.push(mline(mrow(mt('mi_', 'F'), mpar(ident('x0'))), mt('mop', '='), mt('', 'the sum above evaluated at '), ident('x0'), mt('mop', '='), mt('mn', dd(m.x0, digits()))));
+  if (m.forceZero && !values) lines.push(mline(mrow(mt('mi_', 'F'), mpar(ident('x0'))), mt('mop', '='), mt('', 'the sum above evaluated at\u00a0'), ident('x0'), mt('mop', '='), mt('mn', dd(m.x0, digits()))));
   return lines;
 }
 /* ===================== Init ===================== */
