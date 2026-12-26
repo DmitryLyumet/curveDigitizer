@@ -207,7 +207,7 @@ function defAxis(min, max, major) {
 }
 function defaultProject() {
   return {
-    version: '1.7', imageId: null,
+    version: '1.9', imageId: null,
     imgT: {angle: 0, sx: 100, sy: 100, separate: false, W: 1000, H: 700, left: 0, top: 0, transp: 0},
     axes: {x: defAxis(0, 100, 10), y: defAxis(0, 100, 10)},
     minorList: [5, 10, 12.5, 20, 25, 50],
@@ -1909,7 +1909,7 @@ function projectToJSON() {
   const o = JSON.parse(JSON.stringify(P));
   o.image = P.imageId ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
   for (const s of o.series) for (const p of s.points) p.outOfRange = oor(p);
-  o.version = '1.7';
+  o.version = '1.9';
   return JSON.stringify(o);
 }
 async function projectFromText(txt, name) {
@@ -1927,10 +1927,26 @@ async function projectFromText(txt, name) {
   if (!o.fitUi) o.fitUi = {digits: 3, view: 'sym'};
   if (o.plotFill === undefined) o.plotFill = '#ffffff00';
   const old = !o.version || parseFloat(o.version) < 1.7;
+  const old18 = !o.version || parseFloat(o.version) < 1.8;
+  const old19 = !o.version || parseFloat(o.version) < 1.9;
   P = o;
-  if (old) migrateTo17(); undoStack = []; redoStack = []; fileName = name || 'project.json'; clearDirty();
+  if (old) migrateTo17();
+  if (old18) migrateTo18();
+  if (old19) migrateTo19(); undoStack = []; redoStack = []; fileName = name || 'project.json'; clearDirty();
   if (fitWinOpen) closeFitWin();
   imgCache.key = null; refreshAll(); fitView(); msg('Project opened: ' + fileName);
+}
+/* Projects of v1.8.x (spec 12.2): the flag "Non-negative" becomes explicit (on) in every model; nothing is recomputed —
+   the constraint starts to act at the next fit */
+function migrateTo19() { for (const s of P.series) if (s.model && s.model.nonNeg === undefined) s.model.nonNeg = true; }
+/* Projects of v1.7.x (spec 12.2): the Excel cell addresses of the old Start cell / Arguments fields are reset to the
+   automatic defaults; the state of "Copy arguments" becomes explicit for every model (first series: on, others: off) */
+function migrateTo18() {
+  P.series.forEach((s, i) => {
+    const m = s.model; if (!m) return;
+    delete m.start; delete m.argStart;
+    if (m.copyArg === undefined) m.copyArg = (i === 0);
+  });
 }
 /* Projects of v1.6 and older (spec 12.2): integer pixels, Left/Top instead of centre, widths px → pt, opacity → transparency */
 function migrateTo17() {
@@ -2525,7 +2541,9 @@ function fragPts(m, pts, k) {
   return pts.filter(p => { const lo = k > 0 ? m.bounds[k - 1].c : -Infinity, hi = k < m.bounds.length ? m.bounds[k].c : Infinity; return p.a >= lo && p.a < hi; });
 }
 function createModel(s, N = 3) {
-  const m = {source: 'xy', dir: 'yx', forceZero: false, x0: 0, nextUid: 1, comps: [], bounds: [], params: {}, hash: null};
+  const m = {source: 'xy', dir: 'yx', forceZero: false, x0: 0, nextUid: 1, comps: [], bounds: [], params: {}, hash: null,
+    copyArg: P.series.indexOf(s) <= 0,           // "Copy arguments": on for the first series of the list, off for the others
+    nonNeg: true};                               // "Non-negative": the function must be >= 0 over the data range (spec 16.8.1)
   const d = fitData(s, m), st = d.pts.length ? stats(d.pts) : {amin: 0, amax: 1, fmin: 0, fmax: 1};
   const ra = (st.amax - st.amin) || 1, fr = (st.fmax - st.fmin) || 1;
   for (let k = 0; k < N; k++) m.comps.push({uid: m.nextUid++, type: 'linear', deg: 3, formula: '', eps: +(fr * 0.01).toPrecision(3)});   // default: Linear (spec 16.3)
@@ -2565,6 +2583,42 @@ function insertFragment(m, s, k, center) {
   m.comps.splice(k + 1, 0, c); clampBounds(m, bLim(s, m)); initComp(m, c, fragPts(m, d.pts, k + 1));
 }
 
+/* ---------- Non-negativity (spec 16.8.1) ----------
+   The constraint y >= 0 is built into the FIT (penalty rows on a check grid), the expression itself stays smooth and
+   Excel-ready (no MAX). Grid: ~1000 points over the argument range of the data; with Force zero only x >= x0.
+   tol = 1e-12·range(Y) (numeric zero), margin = 1e-6·range(Y) (the penalty acts below the margin so that the result is
+   strictly feasible within tol). */
+function yFrag(m, cc, V, x, F0) { const e = evalF(m, cc, V, x, true); let k = 0; for (let i = 1; i < e.w.length; i++) if (e.w[i] > e.w[k]) k = i; return {y: e.F - F0, k}; }
+function negGrid(s, m) {
+  const d = fitData(s, m); if (d.pts.length < 2) return null;
+  const st = stats(d.pts), yr = Math.max(st.fmax - st.fmin, Math.abs(st.fmax), Math.abs(st.fmin)) || 1;
+  let lo = st.amin; const hi = st.amax;
+  if (m.forceZero) lo = Math.max(lo, m.x0);
+  const xs = [];
+  if (hi > lo) for (let i = 0; i <= 1000; i++) {
+    const x = lo + (hi - lo) * i / 1000;
+    if (m.forceZero && x <= m.x0 + 1e-12 * Math.max(1, Math.abs(m.x0), hi - lo)) continue;   // y(x0) = 0 by construction
+    xs.push(x);
+  }
+  return {xs, lo, hi, tol: 1e-12 * yr, margin: 1e-6 * yr, yr};
+}
+function negScan(s, m) {
+  if (m.nonNeg === false) return null;
+  const cc = modelCompiled(m); if (cc.some(c => !c.ok)) return null;
+  const G = negGrid(s, m); if (!G) return null;
+  const V = pvals(m), F0 = m.forceZero ? evalF(m, cc, V, m.x0) : 0;
+  let minY = Infinity, xAt = null, n = 0; const frags = new Set(), cnt = new Map();
+  for (const x of G.xs) {
+    const r = yFrag(m, cc, V, x, F0);
+    if (r.y < minY) { minY = r.y; xAt = x; }
+    if (r.y < -G.tol) { n++; frags.add(r.k); } else if (r.y < 3 * G.margin) cnt.set(r.k, (cnt.get(r.k) || 0) + 1);
+  }
+  const active = new Set([...cnt].filter(([k, c]) => c >= 2).map(([k]) => k));     // curve is pressed against y = 0 in this fragment
+  frags.forEach(k => active.add(k));
+  return {...G, minY, xAt, n, frags, active, ok: n === 0};
+}
+function negMsg(m, sc) { const nm = argFnNames(m); return 'negative at ' + nm.arg + ' = ' + dd(sc.xAt, 6) + ' (min ' + nm.fn + ' = ' + dd(sc.minY, 4) + ', ' + sc.n + ' of ' + sc.xs.length + ' check points)'; }
+
 /* ---------- Levenberg–Marquardt with re-weighting ---------- */
 const sleep = () => new Promise(r => setTimeout(r, 0));
 async function runFit(which, opt = {}) {
@@ -2597,15 +2651,36 @@ async function runFit(which, opt = {}) {
   const t0 = performance.now(), TL = 15000;
   const epsOf = p => m.comps[fragOf(m, cc, pvals(m), p.a)].eps;
   const wt = pts.map(() => 1);
-  const score = () => { let nv = 0, w = 0; const V = pvals(m); for (const p of pts) { const kk = fragOf(m, cc, V, p.a), e = Math.abs(modelY(m, cc, V, p.a) - p.f), r = Number.isFinite(e) ? e / m.comps[kk].eps : Infinity; if (r > 1) nv++; w = Math.max(w, r); } return {nv, w}; };
+  /* non-negativity: penalty rows on the check grid (restricted to the fragment for Fit Fragment) */
+  let GR = null, gx = [], Wc = 3, Wd = 1;      // Wd: the strongest data weight — the constraint is always Wc times stronger
+  if (m.nonNeg !== false) { GR = negGrid(s, m); if (GR) gx = k >= 0 ? GR.xs.filter(x => fragOf(m, cc, V0, x) === k) : GR.xs; }
+  const negViol = V => {          // grid points below the margin: {x, y, e}
+    const out = [], F0 = m.forceZero ? evalF(m, cc, V, m.x0) : 0;
+    for (const x of gx) { const r = yFrag(m, cc, V, x, F0); if (r.y < GR.margin) out.push({x, y: r.y, e: m.comps[r.k].eps}); }
+    return out;
+  };
+  const negScore = () => {
+    if (!gx.length) return {nn: 0, d: 0};
+    const V = pvals(m), F0 = m.forceZero ? evalF(m, cc, V, m.x0) : 0; let n = 0, dep_ = 0;
+    for (const x of gx) { const y = evalF(m, cc, V, x) - F0; if (y < -GR.tol) { n++; dep_ = Math.max(dep_, -y); } }
+    return {nn: n, d: dep_};
+  };
+  const score = () => { let nv = 0, w = 0; const V = pvals(m); for (const p of pts) { const kk = fragOf(m, cc, V, p.a), e = Math.abs(modelY(m, cc, V, p.a) - p.f), r = Number.isFinite(e) ? e / m.comps[kk].eps : Infinity; if (r > 1) nv++; w = Math.max(w, r); } const ng = negScore(); return {nv, w, nn: ng.nn, d: ng.d}; };
   const save = () => ({th: refs.map(r => getRef(m, r))});
   const load = sv => refs.forEach((r, j) => setRef(m, r, sv.th[j], L));
-  const cost = () => { const V = pvals(m); let c = 0; pts.forEach((p, i) => { const e = (modelY(m, cc, V, p.a) - p.f) / epsOf(p) * wt[i]; c += e * e; }); return Number.isFinite(c) ? c : Infinity; };
+  const cost = () => { const V = pvals(m); let c = 0; pts.forEach((p, i) => { const e = (modelY(m, cc, V, p.a) - p.f) / epsOf(p) * wt[i]; c += e * e; });
+    if (gx.length) for (const q of negViol(V)) { const r = Wc * Wd * (q.y - GR.margin) / q.e; c += r * r; }
+    return Number.isFinite(c) ? c : Infinity; };
   let best = {sc: score(), sv: save()};
-  const better = (a, b) => a.nv < b.nv || (a.nv === b.nv && a.w < b.w);
+  const better = (a, b) => {          // feasibility (y >= 0) has priority; then fewer points out of tolerance
+    const fa = a.nn === 0, fb = b.nn === 0;
+    if (fa !== fb) return fa;
+    if (!fa) return a.d < b.d;
+    return a.nv < b.nv || (a.nv === b.nv && a.w < b.w);
+  };
   outer:
   for (let round = 0; round < 25; round++) {
-    let mu = 1e-3, c0 = cost();
+    Wd = Math.max(1, ...wt); let mu = 1e-3, c0 = cost();
     for (let it = 0; it < 80; it++) {
       if (fitStop || performance.now() - t0 > TL) break outer;
       const V = pvals(m), nP = refs.length, JTJ = [], JTr = new Array(nP).fill(0);
@@ -2614,6 +2689,10 @@ async function runFit(which, opt = {}) {
         const sc = wt[i] / epsOf(p), r = (modelY(m, cc, V, p.a) - p.f) * sc, g = gradY(m, cc, V, p.a, refs);
         for (let a = 0; a < nP; a++) { const ga = g[a] * sc; if (!Number.isFinite(ga)) continue; JTr[a] += ga * r; for (let b = 0; b <= a; b++) JTJ[a][b] += ga * g[b] * sc; }
       });
+      if (gx.length) for (const q of negViol(V)) {
+        const sc = Wc * Wd / q.e, r = (q.y - GR.margin) * sc, g = gradY(m, cc, V, q.x, refs);
+        for (let a = 0; a < nP; a++) { const ga = g[a] * sc; if (!Number.isFinite(ga)) continue; JTr[a] += ga * r; for (let b = 0; b <= a; b++) JTJ[a][b] += ga * g[b] * sc; }
+      }
       for (let a = 0; a < nP; a++) for (let b = 0; b < a; b++) JTJ[b][a] = JTJ[a][b];
       const sv = save(); let improved = false;
       for (let tries = 0; tries < 12; tries++) {
@@ -2632,7 +2711,7 @@ async function runFit(which, opt = {}) {
       if (it % 5 === 4) { setFitStatus('Fitting… round ' + (round + 1) + ', points out of tolerance: ' + best.sc.nv); await sleep(); }
     }
     const sc = score(); if (better(sc, best.sc)) best = {sc, sv: save()};
-    if (best.sc.nv === 0) break;
+    if (best.sc.nv === 0 && best.sc.nn === 0) break;
     const V = pvals(m); let any = false;
     if (opt.minEps) {
       const es = pts.map(p => Math.abs(modelY(m, cc, V, p.a) - p.f)), em = es.reduce((u, v) => u + v, 0) / (es.length || 1) || 1;
@@ -2640,7 +2719,8 @@ async function runFit(which, opt = {}) {
       const wm = Math.max(...wt); wt.forEach((w, i) => { wt[i] = w / wm; });
       if (round >= 20) any = false;
     } else
-    pts.forEach((p, i) => { const e = Math.abs(modelY(m, cc, V, p.a) - p.f) / epsOf(p); if (e > 1) { wt[i] *= Math.min(4, Math.sqrt(e) + 0.5); any = true; } });
+    pts.forEach((p, i) => { const e = Math.abs(modelY(m, cc, V, p.a) - p.f) / epsOf(p); if (e > 1) { wt[i] = Math.min(1e6, wt[i] * Math.min(4, Math.sqrt(e) + 0.5)); any = true; } });
+    if (gx.length && negScore().nn > 0 && Wc < 1e7) { Wc *= 10; any = true; }      // never relax the constraint: make it stiffer
     if (!any) break;
     await sleep();
   }
@@ -2655,16 +2735,18 @@ async function runFit(which, opt = {}) {
   }
   m.hash = fitHash(s, m);
   fitBusy = false; fitLim = null;
-  const ev = fitEval(s, m);
-  fitRecs = ev.ok ? [] : recommend(s, m, ev);
+  const ev = fitEval(s, m), ng = negScan(s, m);
+  fitRecs = (ev.ok && (!ng || ng.ok)) ? [] : recommend(s, m, ev);
   endOp();
-  setFitStatus(minEpsMsg + (fitStop ? 'Stopped. ' : '') + (ev.ok ? '✔ Target reached: all points within tolerance.' : '✖ Target not reached: ' + ev.nv + ' point(s) out of tolerance (best result kept).'));
+  setFitStatus(minEpsMsg + (fitStop ? 'Stopped. ' : '') + (ev.ok ? '✔ Target reached: all points within tolerance.' : '✖ Target not reached: ' + ev.nv + ' point(s) out of tolerance (best result kept).')
+    + (ng && !ng.ok ? ' ✖ Non-negativity not achieved: ' + negMsg(m, ng) + '.' : ''));
 }
 function recommend(s, m, ev) {
-  const recs = [], A = P.axes[m.dir === 'xy' ? 'x' : 'y'], F = P.frame;
+  const recs = [], A = P.axes[m.dir === 'xy' ? 'x' : 'y'], F = P.frame, sc = negScan(s, m), nmv = argFnNames(m);
   const px = (A.max - A.min) / ((m.dir === 'xy' ? F.r - F.l : F.b - F.t) || 1);
   ev.fr.forEach((fr, k) => {
     if (!fr.nv) return;
+    if (sc && sc.active.has(k)) recs.push({t: `Fragment ${k + 1}: non-negativity (function ≥ 0) limits the fit here — use Power or Softplus for this fragment, add a fragment or move a boundary.`});
     if (m.comps[k].eps < px) recs.push({t: `Fragment ${k + 1}: ε (${full(m.comps[k].eps)}) is smaller than the digitizing uncertainty (≈1 px = ${full(+px.toPrecision(3))}). Check ε or the points.`});
     const as = fr.bad.map(p => p.a), lo = k > 0 ? m.bounds[k - 1].c : Math.min(...ev.d.pts.map(p => p.a)), hi = k < m.bounds.length ? m.bounds[k].c : Math.max(...ev.d.pts.map(p => p.a));
     const nearB = fr.bad.filter(p => m.bounds.some(b => Math.abs(p.a - b.c) < 3 * b.d));
@@ -2677,6 +2759,15 @@ function recommend(s, m, ev) {
       apply: () => commit(() => { insertFragment(activeSeries().model, activeSeries(), k, (lo + hi) / 2); }), at: 'Add fragment'});
     else recs.push({t: `Fragment ${k + 1}: already 5 fragments — change the component type or increase ε.`});
   });
+  if (m.nonNeg !== false) {
+    const cc = modelCompiled(m), V = pvals(m); let nlow = 0;
+    for (const p of ev.d.pts) {
+      const e = m.comps[fragOf(m, cc, V, p.a)].eps;
+      if (p.f < -e) { if (++nlow <= 5) recs.push({t: `Point (${nmv.arg} = ${dd(p.a, 4)}, ${nmv.fn} = ${dd(p.f, 4)}) lies below zero — check or move it (the model cannot go below 0).`}); }
+    }
+    if (nlow > 5) recs.push({t: `… and ${nlow - 5} more point(s) below zero.`});
+    if (sc && !sc.ok) recs.push({t: `Non-negativity is not satisfied (${negMsg(m, sc)}). Try Power or Softplus components, another boundary position, or switch "Non-negative" off.`});
+  }
   return recs;
 }
 
@@ -2701,58 +2792,78 @@ function textFormula(s, m) {
 function cellAddr(t) { const m = /^\s*([A-Za-z]{1,3})(\d+)\s*$/.exec(t); if (!m) return null; let c = 0; for (const ch of m[1].toUpperCase()) c = c * 26 + ch.charCodeAt(0) - 64; return {c, r: +m[2]}; }
 function colName(c) { let s = ''; while (c > 0) { const k = (c - 1) % 26; s = String.fromCharCode(65 + k) + s; c = Math.floor((c - 1) / 26); } return s; }
 
-/* Excel layout (spec 16.12): from Start cell down — constant VALUES only, one blank row, then the argument values
-   of the fitted data; the formula is in the next column opposite the first argument (user fills it down). */
-function excelLayout(s, m, fnCell, argCell, includeArg = true) {
-  const F = cellAddr(fnCell || 'E1'); if (!F) return null;
-  const R = cellAddr(argCell || 'A17'); if (!R) return null;
+/* ===== Excel layout (spec 16.12, v1.8) =====
+   Function  = cell of the first constant (the constants go down the column, formula opposite the first argument);
+   Arguments = cell of the first argument (argument values go down the column).
+   "Copy arguments" ON : the block has two adjacent columns (Arguments | Function); Function is forced to the column
+                         to the right of Arguments (read-only field); paste at the top-left cell of the block.
+   "Copy arguments" OFF: the block is one column (Function): constants, blank rows, formula opposite the first argument.
+   Automatic values: Arguments column A; Arguments row = max(31, constants + 2) (31 is the maximum for N = 5, cubic polynomials);
+   Function column: B for the first series, then previous series' Function column + 1 (never equal to the Arguments column). */
+function xlNames(s, m) {
   const cc = modelCompiled(m); if (cc.some(c => !c.ok)) return null;
-
   const names = [], vals = [];
   cc.forEach(c => c.names.forEach(n => { if (!names.includes(n)) { names.push(n); vals.push(m.params[n].v); } }));
   m.bounds.forEach((b, i) => { names.push('c' + (i + 1)); vals.push(b.c); names.push('d' + (i + 1)); vals.push(b.d); });
-  if (m.forceZero) { names.push('F0'); vals.push(f0Value(s, m)); }
-
-  const ccol = colName(F.c);
-  const acol = colName(R.c);
+  if (m.forceZero) { names.push('F0'); vals.push(f0Value(s, m)); }       // x0 is not a cell constant: it is the first argument / a number in the formula
+  return {names, vals};
+}
+function xlCopyFlag(s, m) { return m && m.copyArg !== undefined ? !!m.copyArg : P.series.indexOf(s) <= 0; }
+function xlArgCol(m) { const a = m && m.argStart ? cellAddr(m.argStart) : null; return a ? a.c : 1; }
+function xlFnColOf(j) {               // Function column of the j-th series of the list (recursive "previous + 1")
+  const s = P.series[j], m = s ? s.model : null, ac = xlArgCol(m);
+  if (xlCopyFlag(s, m)) return ac + 1;
+  const a = m && m.start ? cellAddr(m.start) : null; if (a) return a.c;
+  let c = (j <= 0 ? ac : xlFnColOf(j - 1)) + 1;
+  if (c === ac) c++;
+  return c;
+}
+function xlEff(s, m) {
+  const copy = xlCopyFlag(s, m), ac = xlArgCol(m), idx = P.series.indexOf(s);
+  const nm = xlNames(s, m), nConst = nm ? nm.names.length : 0;
+  let fn;
+  if (copy) fn = {c: ac + 1, r: 1};
+  else {
+    const a = m.start ? cellAddr(m.start) : null;
+    fn = a ? {c: a.c, r: a.r} : {c: xlFnColOf(Math.max(0, idx)), r: 1};
+  }
+  const stored = m.argStart ? cellAddr(m.argStart) : null;
+  const minRow = fn.r + nConst;                                   // right below the last constant
+  const autoRow = Math.max(31, fn.r + nConst + 1);                // leaves a blank row, 31 for N = 5
+  const arg = {c: ac, r: stored ? stored.r : autoRow};
+  let err = null;
+  if (fn.r < 1) err = 'Function row must be ≥ 1';
+  else if (arg.r < 1) err = 'Arguments row must be ≥ 1';
+  else if (fn.c === arg.c) err = 'Function and Arguments must be in different columns';
+  else if (arg.r < minRow) err = 'Arguments row must be ≥ ' + minRow + ' (below the last constant in ' + colName(fn.c) + fn.r + '…' + colName(fn.c) + (fn.r + nConst - 1) + ')';
+  return {copy, fn, arg, minRow, autoRow, nConst, err, fnAuto: !(copy || m.start), argAuto: !m.argStart};
+}
+function excelLayout(s, m) {
+  const nm = xlNames(s, m); if (!nm) return null;
+  const E = xlEff(s, m); if (E.err) return null;
+  const cc = modelCompiled(m), {names, vals} = nm, F = E.fn, R = E.arg;
+  const ccol = colName(F.c), acol = colName(R.c);
   const ref = {}, map = [];
-  names.forEach((n, i) => {
-    ref[n] = '$' + ccol + '$' + (F.r + i);
-    map.push({name: n, cell: ccol + (F.r + i), v: vals[i]});
-  });
-
+  names.forEach((n, i) => { ref[n] = '$' + ccol + '$' + (F.r + i); map.push({name: n, cell: ccol + (F.r + i), v: vals[i]}); });
   const args = fitData(s, m).pts.map(p => p.a);
-  const r0 = R.r;
-  const arg = acol + r0;
-  const sym = n => n === 'x' ? arg : (n === 'x0' ? full(m.x0) : ref[n]);
+  const arg = acol + R.r;
+  const x0v = m.x0 < 0 ? '(' + full(m.x0) + ')' : full(m.x0);
+  const sym = n => n === 'x' ? arg : (n === 'x0' ? x0v : ref[n]);
   const parts = cc.map(c => printAst(c.ast, sym, true)), N = parts.length;
   const T = i => `TANH((${arg}-${ref['c' + (i + 1)]})/(2*${ref['d' + (i + 1)]}))`;
   const terms = parts.map((p, k) => N === 1 ? '(' + p + ')' : (k === 0 ? `0.5*(1-${T(0)})` : k === N - 1 ? `0.5*(1+${T(N - 2)})` : `0.5*(${T(k - 1)}-${T(k)})`) + '*(' + p + ')');
   const formula = '=' + terms.join('+') + (m.forceZero ? '-' + ref.F0 : '');
-
-  let block;
-  if (includeArg) {
-    const maxCol = Math.max(F.c, R.c);
-    const lastRow = Math.max(F.r + vals.length - 1, R.r + args.length - 1);
-    const grid = Array.from({length: lastRow + 1}, () => new Array(maxCol).fill(''));
-    vals.forEach((v, i) => { grid[F.r + i][F.c - 1] = full(v); });
-    args.forEach((a, i) => { grid[R.r + i][R.c - 1] = full(a); });
-    if (args.length > 0) grid[R.r][F.c - 1] = formula;
-    block = grid.slice(1).map(row => row.join('\t')).join('\r\n');
-  } else {
-    const startRow = Math.min(F.r, args.length > 0 ? R.r : F.r);
-    const endRow = Math.max(F.r + vals.length - 1, args.length > 0 ? R.r : F.r);
-    const rows = [];
-    for (let r = startRow; r <= endRow; r++) {
-      const vi = r - F.r;
-      if (vi >= 0 && vi < vals.length) rows.push(full(vals[vi]));
-      else if (args.length > 0 && r === R.r) rows.push(formula);
-      else rows.push('');
-    }
-    block = rows.join('\r\n');
+  const startRow = Math.min(F.r, args.length ? R.r : F.r);
+  const endRow = Math.max(F.r + vals.length - 1, args.length ? R.r + args.length - 1 : F.r);
+  const rows = [];
+  for (let r = startRow; r <= endRow; r++) {
+    const fv = (r >= F.r && r < F.r + vals.length) ? full(vals[r - F.r]) : (args.length && r === R.r ? formula : '');
+    if (E.copy) { const av = (args.length && r >= R.r && r < R.r + args.length) ? full(args[r - R.r]) : ''; rows.push(av + '\t' + fv); }
+    else rows.push(fv);
   }
-
-  return {block, formula, map, firstArg: arg, formulaCell: ccol + r0, nArgs: args.length};
+  const pasteCol = E.copy ? Math.min(F.c, R.c) : F.c;                // with Copy the block starts in the Arguments column
+  return {block: rows.join('\r\n'), formula, map, firstArg: arg, formulaCell: ccol + R.r, nArgs: args.length,
+          pasteAt: colName(pasteCol) + startRow, copy: E.copy, fnCell: ccol + F.r, argCell: acol + R.r, blank: Math.max(0, R.r - (F.r + vals.length))};
 }
 
 /* ---------- Validate the Excel formula (spec 16.13): evaluate like Excel on [min, max] of the argument axis ---------- */
@@ -2808,7 +2919,7 @@ function validateExcel(s, m) {
     : fn === 'LN' || fn === 'LOG10' ? 'make the argument positive on the whole axis (e.g. max(…, small positive)) or change the component'
     : fn === '^' || fn === 'POWER' ? 'use Power with max(x − x0, 0), an integer exponent, or narrow the axis range'
     : fn === 'SQRT' ? 'make the argument non-negative (e.g. max(…, 0))' : fn === '/' ? 'avoid a zero denominator on the axis range' : 'narrow the axis range or change the component';
-  return {ok: groups.size === 0, range: [A.min, A.max], list: [...groups.values()].map(g => ({...g, rec: rec(g.fn)}))};
+  return {ok: groups.size === 0, range: [A.min, A.max], list: [...groups.values()].map(g => ({...g, rec: rec(g.fn)})), neg: negScan(s, m)};
 }
 /* ---------- drawing on main canvas ---------- */
 function drawModelCurve(s) {
@@ -2944,10 +3055,12 @@ function refreshFitWin() {
   const x0 = ddInput(() => m.x0, v => mcommit(mm => { mm.x0 = v; }), {style: 'width:90px'});
   const dg = el('input', {type: 'text', value: String(digits()), style: 'width:40px'});
   dg.onchange = () => { const v = parseNum(dg.value); if (!(Number.isInteger(v) && v >= 0 && v <= 15)) { dg.classList.add('bad'); return; } P.fitUi.digits = v; setDirty(); refreshFitWin(); };
+  const nnCb = el('input', {type: 'checkbox', checked: m.nonNeg !== false}); nnCb.onchange = () => mcommit(mm => { mm.nonNeg = nnCb.checked; });
   const gen = el('div', {style: 'display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 8px;align-items:center'},
     el('span', {textContent: 'Data'}), src, el('span', {textContent: 'Direction'}), dir,
     el('span', {textContent: 'Fragments N'}), nn, el('label', {}, fz, document.createTextNode(' Force zero at x0 =')), x0,
-    el('span', {textContent: 'Display digits'}), dg);
+    el('span', {textContent: 'Display digits'}), dg,
+    el('label', {style: 'grid-column: 3 / span 2;cursor:pointer', title: 'The function value must be ≥ 0 over the data range (with Force zero: for x ≥ x0). The constraint is built into the fit; the formula is not changed.'}, nnCb, document.createTextNode(' Non-negative (function ≥ 0)')));
   body.append(grp('Model', gen));
   if (d.excluded.length) body.append(el('div', {className: 'rec', textContent: `⚠ ${d.excluded.length} point(s) on vertical sections (equal argument) are excluded from fitting and checking: ` + d.excluded.slice(0, 8).map(p => '(' + dd(p.a, 4) + ', ' + dd(p.f, 4) + ')').join(' ') + (d.excluded.length > 8 ? ' …' : '')}));
   if (m.hash && m.hash !== fitHash(s, m)) body.append(el('div', {className: 'rec', textContent: '⚠ Model is outdated: source data changed after the last fit. Press "Check" or fit again.'}));
@@ -3019,10 +3132,10 @@ function refreshFitWin() {
     el('label', {}, ib, document.createTextNode(' incl. adjacent c/d')),
     el('button', {textContent: 'Fit All', disabled: dis, onclick: () => runFit('all')}),
     el('button', {textContent: 'Stop', disabled: !dis, onclick: () => { fitStop = true; }}),
-    el('button', {textContent: 'Check', disabled: dis, onclick: () => { mcommit((mm, ss) => { mm.hash = fitHash(ss, mm); }); const ev = fitEval(activeSeries(), mdl()); fitRecs = ev && !ev.ok ? recommend(activeSeries(), mdl(), ev) : []; setFitStatus(ev && ev.ok ? '✔ All points within tolerance.' : '✖ ' + (ev ? ev.nv : '?') + ' point(s) out of tolerance.'); refreshFitWin(); }}),
+    el('button', {textContent: 'Check', disabled: dis, onclick: () => { mcommit((mm, ss) => { mm.hash = fitHash(ss, mm); }); const ev = fitEval(activeSeries(), mdl()); const ng0 = ev ? negScan(activeSeries(), mdl()) : null; fitRecs = ev && (!ev.ok || (ng0 && !ng0.ok)) ? recommend(activeSeries(), mdl(), ev) : []; setFitStatus(ev && ev.ok ? '✔ All points within tolerance.' : '✖ ' + (ev ? ev.nv : '?') + ' point(s) out of tolerance.'); refreshFitWin(); }}),
     el('button', {textContent: 'Reset model', disabled: dis, onclick: () => { if (ask('Re-create the model with default settings?')) commit(() => { const a = activeSeries(); a.model = createModel(a); fitRecs = []; }); }}),
     el('button', {textContent: 'Delete model', disabled: dis, onclick: () => { if (ask('Delete the model of this series?')) { commit(() => { activeSeries().model = null; }); closeFitWin(); } }}));
-  body.append(grp('Fitting (pointwise criterion |y_model(Xi) − Yi| ≤ ε_k for every point)', act, el('div', {id: 'fitStatus', style: 'margin-top:4px;font-weight:600', textContent: fitStatusTxt})));
+  body.append(grp('Fitting (pointwise criterion |y_model(Xi) − Yi| ≤ ε_k for every point)', act, el('div', {id: 'fitStatus', style: 'margin-top:4px;font-weight:600', textContent: fitStatusTxt}), el('div', {id: 'negBox', style: 'margin-top:2px;font-weight:600;color:#c00'})));
   body.append(el('div', {id: 'fitRecs'}));
   const rp = el('canvas', {id: 'resCv', width: 600, height: 120, style: 'width:600px;height:120px;border:1px solid #ddd'});
   body.append(grp('Residuals Δ = model − data (bands: ±ε_k)', rp));
@@ -3035,31 +3148,47 @@ function refreshFitWin() {
 
   // ---- Output ----
 
-  const fnIn = el('input', {type: 'text', value: m.start || 'E1', className: 'bhInput', style: 'width:48px'});
-  fnIn.onchange = () => { const v = fnIn.value.trim().toUpperCase(); if (!cellAddr(v)) { fnIn.classList.add('bad'); return; } fnIn.classList.remove('bad'); mcommit(mm => { mm.start = v; }); };
-
-  const argIn = el('input', {type: 'text', value: m.argStart || 'A17', className: 'bhInput', style: 'width:48px'});
-  argIn.onchange = () => { const v = argIn.value.trim().toUpperCase(); if (!cellAddr(v)) { argIn.classList.add('bad'); return; } argIn.classList.remove('bad'); mcommit(mm => { mm.argStart = v; }); };
-
-const copyArgCb = el('input', {type: 'checkbox', checked: m.copyArg !== false});
-copyArgCb.onchange = () => { mcommit(mm => { mm.copyArg = copyArgCb.checked; }); };
-
-const argOptBox = el('span', {style: 'display:inline-flex;align-items:center;gap:4px'}, argIn, el('label', {style: 'display:inline-flex;align-items:center;gap:3px;cursor:pointer;user-select:none'}, copyArgCb, el('span', {textContent: 'Copy'}) ));
-
-const cellsBox = el('div', {style: 'display:grid;grid-template-columns:auto auto;gap:6px 8px;align-items:center'}, el('span', {textContent: 'Function'}), fnIn, el('span', {textContent: 'Argument'}), argOptBox );
-
-const btnsBox = el('div', {style: 'display:flex;flex-wrap:wrap;gap:4px;align-items:center'},
-  el('button', {style: 'padding:4px 8px', textContent: 'Validate', title: 'Update the formula and check it against Excel limits on [min, max] of the argument axis', onclick: () => { valRes = {key: valKey(s, m), r: validateExcel(activeSeries(), mdl())}; refreshFitWin(); }}),
-  el('button', {style: 'padding:4px 8px', textContent: 'Copy Formula (text)', onclick: () => copyText(textFormula(activeSeries(), mdl())).then(() => msg('Formula copied'))}),
-  el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel block', onclick: () => { const md = mdl(); const incArg = md.copyArg !== false; const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17', incArg); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.block).then(() => msg(incArg ? 'Excel block copied' : 'Excel block copied (without arguments)')); }}),
-  el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel formula', onclick: () => { const md = mdl(); const r = excelLayout(activeSeries(), md, md.start || 'E1', md.argStart || 'A17'); if (!r) { alert('Invalid start cell or formula error'); return; } copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')')); }})
-);
-
-
-const out = el('div', {style: 'display:flex;flex-wrap:nowrap;gap:8px;align-items:flex-start'},
-  cellsBox,
-  btnsBox
-);
+  const E = xlEff(s, m);
+  const fnIn = el('input', {type: 'text', value: colName(E.fn.c) + E.fn.r, className: 'bhInput', style: 'width:52px', title: E.copy ? 'Function: the column right of Arguments (read-only while "Copy arguments" is on)' : 'Cell of the first constant; the formula is placed in this column opposite the first argument'});
+  fnIn.disabled = E.copy;
+  const setErr = (inp, t) => { inp.classList.add('bad'); inp.title = t; setFitStatus(t); };
+  fnIn.onchange = () => {
+    const v = fnIn.value.trim().toUpperCase(), a = cellAddr(v);
+    if (!a || a.r < 1) return setErr(fnIn, 'Invalid cell address (e.g. B1)');
+    const E2 = xlEff(s, {...m, start: v});
+    if (E2.err) return setErr(fnIn, E2.err);
+    fnIn.classList.remove('bad'); mcommit(mm => { mm.start = v; });
+  };
+  const argIn = el('input', {type: 'text', value: colName(E.arg.c) + E.arg.r, className: 'bhInput', style: 'width:52px', title: 'Cell of the first argument (empty = automatic). Minimum row: ' + E.minRow});
+  argIn.onchange = () => {
+    const t = argIn.value.trim().toUpperCase();
+    if (t === '') { argIn.classList.remove('bad'); mcommit(mm => { delete mm.argStart; }); return; }       // empty → automatic
+    const a = cellAddr(t);
+    if (!a || a.r < 1) return setErr(argIn, 'Invalid cell address (e.g. A31)');
+    const E2 = xlEff(s, {...m, argStart: t});
+    if (E2.err) return setErr(argIn, E2.err);
+    argIn.classList.remove('bad'); mcommit(mm => { mm.argStart = t; });
+  };
+  if (E.err) { (E.err.startsWith('Function') ? fnIn : argIn).classList.add('bad'); (E.err.startsWith('Function') ? fnIn : argIn).title = E.err; }
+  const copyArgCb = el('input', {type: 'checkbox', checked: E.copy});
+  copyArgCb.onchange = () => { mcommit(mm => { mm.copyArg = copyArgCb.checked; }); };          // stored per series (JSON)
+  const argOptBox = el('span', {style: 'display:inline-flex;align-items:center;gap:6px'}, argIn,
+    el('label', {style: 'display:inline-flex;align-items:center;gap:3px;cursor:pointer;user-select:none;white-space:nowrap'}, copyArgCb, el('span', {textContent: 'Copy arguments'})));
+  const cellsBox = el('div', {style: 'display:grid;grid-template-columns:auto auto;gap:6px 8px;align-items:center'},
+    el('span', {textContent: 'Function'}), fnIn, el('span', {textContent: 'Arguments'}), argOptBox);
+  const xlCopy = (formulaOnly) => {
+    const md = mdl(), ss = activeSeries(), Ee = xlEff(ss, md);
+    if (Ee.err) { setFitStatus(Ee.err); msg(Ee.err); return; }
+    const r = excelLayout(ss, md); if (!r) { alert('Formula error in a component'); return; }
+    if (formulaOnly) copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')'));
+    else copyText(r.block).then(() => msg('Excel block copied — paste at ' + r.pasteAt + (r.copy ? ' (with arguments)' : ' (without arguments)')));
+  };
+  const btnsBox = el('div', {style: 'display:flex;flex-wrap:wrap;gap:4px;align-items:center'},
+    el('button', {style: 'padding:4px 8px', textContent: 'Validate', title: 'Update the formula and check it against Excel limits on [min, max] of the argument axis', onclick: () => { valRes = {key: valKey(s, m), r: validateExcel(activeSeries(), mdl())}; refreshFitWin(); }}),
+    el('button', {style: 'padding:4px 8px', textContent: 'Copy Formula (text)', onclick: () => copyText(textFormula(activeSeries(), mdl())).then(() => msg('Formula copied'))}),
+    el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel block', onclick: () => xlCopy(false)}),
+    el('button', {style: 'padding:4px 8px', textContent: 'Copy Excel formula', onclick: () => xlCopy(true)}));
+  const out = el('div', {style: 'display:flex;flex-wrap:nowrap;gap:8px;align-items:flex-start'}, cellsBox, btnsBox);
   const valBox = el('div', {id: 'valBox'});
   const mapBox = el('div', {id: 'mapBox', className: 'small'});
   const pre = el('pre', {id: 'fitText', style: 'white-space:pre-wrap;font-size:11px;background:#f7f7f7;border:1px solid #ddd;padding:4px;max-height:120px;overflow:auto'});
@@ -3070,7 +3199,7 @@ const out = el('div', {style: 'display:flex;flex-wrap:nowrap;gap:8px;align-items
   body.scrollTop = sc;
 }
 
-function valKey(s, m) { return JSON.stringify([m.comps, m.bounds, m.params, m.x0, m.forceZero, m.dir, m.source, P.axes.x.min, P.axes.x.max, P.axes.y.min, P.axes.y.max]); }
+function valKey(s, m) { return JSON.stringify([m.comps, m.bounds, m.params, m.x0, m.forceZero, m.nonNeg, m.dir, m.source, P.axes.x.min, P.axes.x.max, P.axes.y.min, P.axes.y.max]); }
 function refreshFitResults() {
   const s = activeSeries(); if (!s || !s.model || !fitWin) return;
   const m = s.model, ev = fitEval(s, m), D = digits();
@@ -3082,6 +3211,8 @@ function refreshFitResults() {
     const st = r.querySelector('.frSt'); st.textContent = fr.n ? (fr.nv ? '✖' : '✔') : '—'; st.className = 'frSt ' + (fr.nv ? 'bad2' : 'ok');
     r.style.background = fr.nv ? '#ffe5e5' : '';
   });
+  const nb = $('#negBox');
+  if (nb) { nb.textContent = ''; const scn = negScan(s, m); if (scn && !scn.ok) nb.textContent = '▼ ' + negMsg(m, scn); }
   const rc = $('#fitRecs');
   if (rc) {
     rc.innerHTML = '';
@@ -3090,13 +3221,14 @@ function refreshFitResults() {
   const pre = $('#fitText'); if (pre) { try { pre.textContent = textFormula(s, m); } catch (e) { pre.textContent = 'Formula error'; } }
   const mb = $('#mathBox'); if (mb) { mb.innerHTML = ''; try { mathView(s, m, P.fitUi.view === 'val').forEach(l => mb.append(l)); } catch (e) { mb.textContent = 'Formula error: ' + e.message; } }
   const mp = $('#mapBox');
-  
   if (mp) {
-    const x = excelLayout(s, m, m.start || 'E1', m.argStart || 'A17');
-    mp.textContent = x ? 'Excel layout: ' + x.map.map(q => q.name + '→' + q.cell).join(', ') + ' · blank row · arguments from ' + x.firstArg + ' (' + x.nArgs + ') · formula in ' + x.formulaCell + ' (fill down).' : '';
-  }  
-  
-  const vb = $('#valBox');
+    const Ee = xlEff(s, m), x = excelLayout(s, m);
+    mp.textContent = Ee.err ? '⚠ ' + Ee.err
+      : x ? 'Paste at ' + x.pasteAt + (x.copy ? ' (Arguments + Function columns)' : ' (Function column only)') + ' · constants: ' + x.map.map(q => q.name + '→' + q.cell).join(', ')
+          + (x.blank ? ' · ' + x.blank + ' blank row(s)' : '') + ' · arguments from ' + x.firstArg + ' (' + x.nArgs + ') · formula in ' + x.formulaCell + ' (fill down). x0 is the first argument / a number in the formula.'
+          : '';
+  }
+    const vb = $('#valBox');
   if (vb) {
     vb.innerHTML = '';
     if (valRes && valRes.key === valKey(s, m)) {
@@ -3108,6 +3240,9 @@ function refreshFitResults() {
         for (const g of r.list) box.append(el('div', {textContent: '• Fragment ' + (g.k + 1) + ', ' + g.fn + ': ' + g.why + ' — at x from ' + dd(g.x0, 6) + ' to ' + dd(g.x1, 6) + ' (' + g.n + ' check points). Recommendation: ' + g.rec + '.'}));
         vb.append(box);
       }
+      if (r.neg) vb.append(el('div', {className: r.neg.ok ? 'vok' : 'verr', textContent: r.neg.ok
+        ? '✔ Non-negative: function ≥ 0 on [' + dd(r.neg.lo, 6) + ', ' + dd(r.neg.hi, 6) + '] (' + r.neg.xs.length + ' check points).'
+        : '✖ Non-negative violated: ' + negMsg(mdl(), r.neg) + '.'}));
     } else if (valRes) vb.append(el('div', {className: 'small', textContent: 'Model changed since the last validation — press Validate again.'}));
   }
   const cvR = $('#resCv');
