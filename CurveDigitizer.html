@@ -12,7 +12,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.0.3';        // shown in Help > About; also written to the project file
+const APP_VERSION = '2.0.4';        // shown in Help > About; also written to the project file
 const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to the project file
 </script>
 
@@ -25,11 +25,29 @@ const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to th
 <!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer"). Line breaks are kept as typed. <<<<< -->
 <!--[PLACE THE DISCLAIMER TEXT HERE - replace this line]-->
 <script type="text/plain" id="DISCLAIMER_TEXT">
+<p>Developed by Dimitry S.Lyumet with AI assistance.</p>
+<p><b>License</b></p>
+<p>This project is released under the <b>MIT License</b>. See the <a href="LICENSE">"LICENSE"</a> file for details.</p>
+<p><b>Disclaimer</b></p>
+This software is provided <b>"AS IS"</b>, without warranty of any kind, express or implied, including but not limited to accuracy, reliability, or fitness for a particular purpose.<br>
+<br>
+You use this application and any outputs it generates at your own risk.<br>
+<br>
+The author is not liable for any damages, data loss, errors, or consequences arising from the use of this software.<br>
 </script>
 
 <!-- >>>>> MARKER 4 of 4: LICENSE TEXT (the full text of the LICENSE file). Shown in the About dialog (block "License"). Line breaks are kept as typed. <<<<< -->
 <!--[PLACE THE LICENSE TEXT HERE - replace this line]-->
 <script type="text/plain" id="LICENSE_TEXT">
+MIT License
+
+Copyright (c) 2026 Dimitry S.Lyumet
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </script>
 <!-- ===================== end of the places to fill in ===================== -->
 
@@ -276,6 +294,7 @@ let undoStack = [], redoStack = [];
 let dirty = false, fileHandle = null, fileName = 'project.json';
 let seriesClipboard = null;
 let selPts = new Set();
+const plotHighlights = new Set();  // transient source points and normalized records
 let fitWinOpen = false;
 const MARGIN = 110;        // screen px label margin around working area
 
@@ -467,6 +486,7 @@ function restore(js) {
   // view settings (not part of undo history) are preserved
   const u = P.ui, ui = {leftW: u.leftW, rightW: u.rightW, serListH: u.serListH, sort: u.sort, rsortDir: u.rsortDir, hideGridInImage: u.hideGridInImage, hideImageInGrid: u.hideImageInGrid};
   const act = u.active, fu = P.fitUi;
+  plotHighlights.clear();
   P = JSON.parse(js);
   if (P.series.some(s => s.id === act)) ui.active = act;     // choosing the active series is not an undoable action
   P.fitUi = fu;
@@ -661,6 +681,7 @@ function draw() {
   drawFitOverlay();
   if (mode === 'image') drawImageOverlay();
   if (mode === 'grid') drawGridOverlay();
+  drawPlotHighlights();
 }
 function drawGrid() {
   const fs = frameS(), ax = P.axes.x, ay = P.axes.y, G = P.grid;
@@ -752,6 +773,30 @@ function drawSeries() {
       if (fitWinOpen && fitBad.has(p.id)) { ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, r + 3, 0, Math.PI * 2); ctx.stroke(); }
     }
   }
+}
+function drawPlotHighlights() {
+  if (!plotHighlights.size) return;
+  ctx.save();
+  const ring = (x, y, radius, normalized) => {
+    const q = v2s(x, y);
+    ctx.beginPath(); ctx.arc(q.x, q.y, radius, 0, Math.PI * 2);
+    ctx.setLineDash([]); ctx.strokeStyle = '#202020'; ctx.lineWidth = 5; ctx.stroke();
+    if (normalized) ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#ffdf35'; ctx.lineWidth = 2.5; ctx.stroke();
+  };
+  for (const s of P.series) {
+    if (!s.visible) continue;
+    for (const p of s.points) if (plotHighlights.has(p) && complete(p)) {
+      const v = ptVal(s, p); ring(v.x, v.y, Math.max(7, s.pd / 2 + 5), false);
+    }
+    if (s.renorm) {
+      const off = seriesOffset(s), byX = s.renorm.axis === 'x';
+      for (const r of s.renorm.pts) if (plotHighlights.has(r) && Number.isFinite(r.a) && Number.isFinite(r.b)) {
+        ring((byX ? r.a : r.b) + off.x, (byX ? r.b : r.a) + off.y, Math.max(13, s.pd / 2 + 11), true);
+      }
+    }
+  }
+  ctx.restore();
 }
 function drawImageOverlay() {
   const cs = imgCorners();
@@ -1185,7 +1230,7 @@ function buildRows(s) {
 }
 function renormRows(s) {
   if (!s || !s.renorm) return [];
-  const R = s.renorm.pts.map(r => s.renorm.axis === 'x' ? {x: r.a, y: r.b, ex: r.ex} : {x: r.b, y: r.a, ex: r.ex});
+  const R = s.renorm.pts.map(r => s.renorm.axis === 'x' ? {x: r.a, y: r.b, ex: r.ex, record: r} : {x: r.b, y: r.a, ex: r.ex, record: r});
   return P.ui.rsortDir < 0 ? R.reverse() : R;
 }
 function renormOutdated(s) { return !!(s && s.renorm && s.renorm.hash !== renormHash(s, s.renorm.axis)); }
@@ -1309,7 +1354,22 @@ TW.addEventListener('mouseover', e => {
   paintSel();
 });
 window.addEventListener('mouseup', () => { tdrag = null; });
-TW.addEventListener('dblclick', e => { const td = e.target.closest('td'); if (td && td.dataset.c !== undefined) startEdit(+td.dataset.r, +td.dataset.c); });
+TW.addEventListener('click', e => {
+  const td = e.target.closest('td');
+  if (e.button !== 0 || !td || td.querySelector('input') || td.textContent.trim() || !plotHighlights.size) return;
+  plotHighlights.clear(); render();
+});
+TW.addEventListener('dblclick', e => {
+  const td = e.target.closest('td');
+  if (e.button !== 0 || !td || td.querySelector('input')) return;
+  const r = +td.dataset.r, c = td.dataset.c === undefined ? 0 : +td.dataset.c;
+  const p = c < 2 ? tRows[r] : rRows[r];
+  if (p && complete(p)) {
+    const point = c < 2 ? p : p.record;
+    if (!plotHighlights.delete(point)) plotHighlights.add(point);
+    render();
+  } else if (c < 2 && td.dataset.c !== undefined && mode === 'digitize') startEdit(r, c);
+});
 TW.addEventListener('contextmenu', e => {
   e.preventDefault();
   const td = e.target.closest('td');
@@ -2091,6 +2151,14 @@ function updateStatus(s, val) {
   $('#bUndo').disabled = !undoStack.length; $('#bRedo').disabled = !redoStack.length;
 }
 function refreshAll() {
+  if (plotHighlights.size) {
+    const live = new Set();
+    for (const s of P.series) {
+      for (const p of s.points) if (complete(p) && plotHighlights.has(p)) live.add(p);
+      if (s.renorm) for (const p of s.renorm.pts) if (plotHighlights.has(p)) live.add(p);
+    }
+    for (const p of plotHighlights) if (!live.has(p)) plotHighlights.delete(p);
+  }
   if (P.ui.active != null && !seriesById(P.ui.active)) P.ui.active = P.series.length ? P.series[P.series.length - 1].id : null;
   document.documentElement.style.setProperty('--lw', P.ui.leftW + 'px'); document.documentElement.style.setProperty('--rw', P.ui.rightW + 'px');
   refreshLeft(); buildFmt(); buildMenus(); updateHideBtn(); updateStatus(); render();
@@ -2231,6 +2299,7 @@ async function projectFromText(txt, name) {
   const old = !o.version || parseFloat(o.version) < 1.7;
   const old18 = !o.version || parseFloat(o.version) < 1.8;
   const old19 = !o.version || parseFloat(o.version) < 1.9;
+  plotHighlights.clear();
   P = o;
   if (old) migrateTo17();
   if (old18) migrateTo18();
@@ -2271,6 +2340,7 @@ function confirmDiscard() { return !dirty || confirm('There are unsaved changes.
 function newProject() {
   if (!confirmDiscard()) return;
   if (fitWinOpen) closeFitWin();
+  plotHighlights.clear();
   P = defaultProject(); undoStack = []; redoStack = []; fileHandle = null; fileName = 'project.json'; clearDirty(); imgCache.key = null;
   refreshAll(); fitView(); msg('New project — open an image (File → Open Image… or drag & drop)');
   pickImage(false);
@@ -2932,7 +3002,7 @@ function createModel(s, N = 3) {
   m.comps.forEach((c, k) => initComp(m, c, fragPts(m, d.pts, k)));
   return m;
 }
-function reinitModel(m, s) {          // after a change of direction: units of argument/function change
+function reinitModel(m, s) {          // reset fit state after a change of direction or component type
   const d = fitData(s, m), st = d.pts.length ? stats(d.pts) : {amin: 0, amax: 1, fmin: 0, fmax: 1};
   const ra = (st.amax - st.amin) || 1, fr = (st.fmax - st.fmin) || 1, N = m.comps.length;
   m.bounds = []; for (let i = 0; i < N - 1; i++) m.bounds.push({c: st.amin + ra * (i + 1) / N, d: ra / 40, fc: false, fd: false});
@@ -3005,27 +3075,34 @@ async function runFit(which, opt = {}) {
   const m0 = s.model, cc = modelCompiled(m0);
   if (cc.some(c => !c.ok)) { alert('Fix formula errors first.'); return; }
   const d = fitData(s, m0); if (d.pts.length < 2) { alert('Not enough points for fitting.'); return; }
-  beginOp();
   const m = s.model, L = bLim(s, m);
-  clampBounds(m, L);
+  // Check eligibility before touching the model or the undo snapshot.
+  const trial = {...m, bounds: m.bounds.map(b => ({...b}))};
+  clampBounds(trial, L);
   const V0 = pvals(m);
   let pts = d.pts, refs = [];
   const k = which === 'all' ? -1 : (opt.frag ?? fitSelFrag);
   const epsSave = opt.minEps ? m.comps[k].eps : null;
-  if (opt.minEps) {                                // minimax: tiny ε → every point "violates"; relative re-weighting drives max|Δ| down
-    const V = pvals(m), c0 = modelCompiled(m); let mx = 0;
-    for (const p of d.pts) if (fragOf(m, c0, V, p.a) === k) mx = Math.max(mx, Math.abs(modelY(m, c0, V, p.a) - p.f));
-    m.comps[k].eps = Math.max(mx * 1e-3, 1e-300);
-  }
   if (k >= 0) {
-    pts = d.pts.filter(p => fragOf(m, cc, V0, p.a) === k);
+    pts = d.pts.filter(p => fragOf(trial, cc, V0, p.a) === k);
     for (const n of cc[k].names) if (!m.params[n].frozen) refs.push({k: 'p', name: n});
     if (fitInclBounds) for (const i of [k - 1, k]) if (i >= 0 && i < m.bounds.length) { if (!m.bounds[i].fc) refs.push({k: 'c', i}); if (!m.bounds[i].fd) refs.push({k: 'd', i}); }
   } else {
     for (const n in m.params) if (!m.params[n].frozen) refs.push({k: 'p', name: n});
     m.bounds.forEach((b, i) => { if (!b.fc) refs.push({k: 'c', i}); if (!b.fd) refs.push({k: 'd', i}); });
   }
-  if (!refs.length || !pts.length) { pendingSnap = null; alert(!refs.length ? 'All parameters are frozen.' : 'No points in the selected fragment.'); return; }
+  if (!pts.length) {
+    if (!P.settings.noConfirm) alert('No points in the selected fragment.');
+    return;
+  }
+  if (!refs.length) { alert('All parameters are frozen.'); return; }
+  beginOp();
+  clampBounds(m, L);
+  if (opt.minEps) {                                // minimax: tiny ε → every point "violates"; relative re-weighting drives max|Δ| down
+    const V = pvals(m), c0 = modelCompiled(m); let mx = 0;
+    for (const p of d.pts) if (fragOf(m, c0, V, p.a) === k) mx = Math.max(mx, Math.abs(modelY(m, c0, V, p.a) - p.f));
+    m.comps[k].eps = Math.max(mx * 1e-3, 1e-300);
+  }
   fitBusy = true; fitStop = false; fitLim = L; refreshFitWin(); setFitStatus(opt.minEps ? 'Searching minimal ε…' : 'Fitting…');
   const t0 = performance.now(), TL = 15000;
   const epsOf = p => m.comps[fragOf(m, cc, pvals(m), p.a)].eps;
@@ -3525,9 +3602,12 @@ function refreshFitWin() {
     const rb = el('input', {type: 'radio', name: 'fsel', checked: fitSelFrag === k}); rb.onchange = () => { fitSelFrag = k; render(); };
     const ty = el('select'); for (const t in LIB) ty.append(el('option', {value: t, textContent: LIB[t].t})); ty.value = c.type;
     ty.onchange = () => mcommit((mm, ss) => {
-      const cm = mm.comps[k]; cm.type = ty.value;
+      const cm = mm.comps[k]; if (cm.type === ty.value) return;
+      cm.type = ty.value;
       if (ty.value === 'custom' && !cm.formula) cm.formula = `q${cm.uid}_a+q${cm.uid}_b*x`;
-      initComp(mm, cm, fragPts(mm, fitData(ss, mm).pts, k)); gcParams(mm);
+      reinitModel(mm, ss);
+      fitRecs = []; valRes = null;
+      setFitStatus('Component type changed: model re-initialised.');
     });
     const deg = el('select', {style: 'width:52px'}); [1, 2, 3].forEach(v => deg.append(el('option', {value: v, textContent: 'deg ' + v}))); deg.value = c.deg || 3;
     deg.onchange = () => mcommit((mm, ss) => { mm.comps[k].deg = +deg.value; initComp(mm, mm.comps[k], fragPts(mm, fitData(ss, mm).pts, k)); gcParams(mm); });
