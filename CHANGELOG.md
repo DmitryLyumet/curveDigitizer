@@ -10,6 +10,66 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.0.5] - 2026-12-26
+
+### Changed
+- **Cleaner Series List Labels (`8.6`):** Removed the point-count suffix from series entries in `Format → Series` so only the series title is displayed [0.1.19].
+- **Versioned Help File Targets & Release Metadata:** Updated `APP_VERSION` to `2.0.5`, pointed `HELP_FILE_NAME_RUSSIAN` and `HELP_FILE_NAME_ENGLISH` markers to `CurveDigitizer_Help_v2.0.5_RU.html` and `CurveDigitizer_Help_v2.0.5_EN.html`, and standardized the `"AS IS"` disclaimer wording [0.1.19].
+
+## [Requirements [2.0.5] - 2026-12-26
+
+### Changed
+- **Cleaner Series List Labels (`8.6`):** Removed the point-count suffix from series names in the `Format → Series` list so only the series title is displayed [0.1.19].
+
+### Added
+- **Table-to-Plot Point Highlighting (`10.1`, `11.4`):** Double-clicking a completed cell in `X/Y` or `X'/Y'` toggles a transient highlight ring around the corresponding point on the plot (solid yellow ring for source points, dashed yellow ring for normalized points); single-clicking any empty cell clears all highlights [0.1.19].
+
+### Changed
+- **Full Model Reset on Component Type Change (`16.7`, `16.16`):** Switching a fragment's component type in `Formulize` now automatically re-initializes all model parameters, `ε` tolerances, boundaries (`c_i`, `d_i`), and `x0`, clears `Freeze` flags, and resets stale `Validate` results in a single Undo step [0.1.19].
+- **Empty-Fragment Alert Suppression (`12.4`, `16.8`):** Running **Fit Fragment** or **Min ε** on a fragment with zero points now skips model modification and Undo recording without showing a warning popup when *"Don't ask for confirmation"* is enabled [0.1.19].
+
+## [Application [2.0.4] - 2026-12-26
+
+### Added
+- **Table-to-Plot Point Highlighting (`plotHighlights`):**
+  - Double-clicking a populated cell in the data table now toggles a transient highlight ring around the corresponding point on the plot (solid ring for source `X/Y` points, dashed ring for normalized `X'/Y'` points); single-clicking an empty cell clears all highlights [0.1.19].
+- **Release Metadata & Legal Text:**
+  - Populated the `DISCLAIMER_TEXT` and `LICENSE_TEXT` release markers with the full MIT License and software disclaimer [0.1.19].
+
+### Changed
+- **Full Model Re-Initialization on Component Change (`Formulize`):**
+  - Changing a fragment's component type now re-initializes the model parameters (`reinitModel`) and clears stale recommendations and validation results [0.1.19].
+
+### Fixed
+- **Empty-Fragment Fit Guard (`runFit`):**
+  - Checked fragment point availability before recording an Undo snapshot or modifying model bounds, and respected the *"Don't ask for confirmation"* setting when warning about empty fragments [0.1.19].
+
+## [Application [2.0.3] - 2026-12-26
+
+### Added
+- **Formatted Disclaimer in `About` Dialog:** Added sanitized rich-text HTML rendering (`richText`) for the `DISCLAIMER_TEXT` block in `Help → About` (supporting bold, italics, paragraphs, lists, and safe external links) [0.1.19].
+
+### Changed
+- **Right-Opening `User Guide ▸` Submenu in Menu Bar:** Updated `Help → User Guide ▸` in the top menu bar to open its language list to the **right** (`buildHelpItem('right')`), while keeping the right-pinned toolbar `Help` button flyout opening to the **left** [0.1.19].
+- **Centralized Release Metadata Block:** Moved `APP_VERSION` (`2.0.3`) and `APP_NAME` into the top release configuration block and moved placeholder hints outside the `DISCLAIMER_TEXT` and `LICENSE_TEXT` tags [0.1.19].
+
+## [Application [2.0.2] - 2026-12-26
+
+### Changed
+- **`Help` Menu Bar Placement (`2.1`):**
+  - Positioned the **Help** menu immediately after **Tools** on the left side of the menu bar instead of pinning it to the far-right edge (keeping the **Help** button on the toolbar pinned to the right) [0.1.19].
+
+## [Application [2.0.1] - 2026-12-26
+
+### Added
+- **Right-Pinned Toolbar `Help` Button (`2.5`, `2.8`):**
+  - Added a **Help** button (`#bHelp`, `26 px` height) pinned to the right edge of the toolbar (`#helpBtnWrap`, `fillHelpDropdown`, `buildHelpButton`) sharing the exact same dropdown items (**◂ User Guide** and **About**) and keyboard/outside-click behavior as the menu bar **Help** menu, plus a `HELP_TOPIC_BY_MODE` hook for future mode-specific context help [0.1.19].
+
+### Changed
+- **Responsive Toolbar Spacing & Page Width Containment (`2.5`):**
+  - Updated toolbar inter-block gaps (`.tgap`) to compress dynamically from `32 px` down to `12 px` (`flex: 0 1 32px; min-width: 12px`) on narrow viewports so the right-pinned **Help** button stays visible [0.1.19].
+  - Constrained `#app` (`grid-template-columns: minmax(0, 1fr)`) and `#toolbar` (`min-width: 0`) so long status bar messages no longer widen the page layout [0.1.19].
+
 ## [Application [2.0.0] - 2026-12-26
 
 ### Added
