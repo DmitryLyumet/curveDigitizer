@@ -18,6 +18,7 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .mi.dis{color:#aaa;pointer-events:none}
 .mi .k{color:#777}
 .mi.sub{padding-left:30px}
+.mi.hdr{font-weight:600;color:#2a4f86;pointer-events:none}
 .sep{border-top:1px solid #ddd;margin:3px 0}
 #toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc}
 .tblock{display:flex;align-items:center;gap:4px}
@@ -1782,7 +1783,12 @@ function closeMenus() { document.querySelectorAll('.menu.open').forEach(m => m.c
 function buildMenus() {
   const s = activeSeries();
   const M = {
-    File: [['New Project', 'Ctrl+N', newProject], ['Open Project…', 'Ctrl+O', openProject], ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], '-',
+    File: [['New Project', 'Ctrl+N', newProject], ['Open Project…', 'Ctrl+O', openProject],
+      ['hdr:Open Recent', '', () => {}],
+      ...(!recentOK() ? [['sub:(not supported in this browser)', '', () => {}, true]]
+        : recentList.length ? recentList.map(e => ['sub:' + e.name, fmtTime(e.time), () => openRecent(e.key)]) : [['sub:(empty)', '', () => {}, true]]),
+      ['sub:Clear Recent', '', recentClear, !recentList.length],
+      '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], '-',
       ['Open Image…', '', () => pickImage(true)], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
       ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied — click the table and press Ctrl+V')), mode !== 'digitize'],
@@ -1806,8 +1812,9 @@ function buildMenus() {
     const m = el('div', {className: 'menu', textContent: name}), dd = el('div', {className: 'dd'});
     for (const it of M[name]) {
       if (it === '-') { dd.append(el('div', {className: 'sep'})); continue; }
-      const sub = it[0].startsWith('sub:');
-      const d = el('div', {className: 'mi' + (it[3] ? ' dis' : '') + (sub ? ' sub' : '')}, el('span', {textContent: sub ? it[0].slice(4) : it[0]}), el('span', {className: 'k', textContent: it[1]}));
+      const sub = it[0].startsWith('sub:'), hdr = it[0].startsWith('hdr:');
+      const d = el('div', {className: 'mi' + (it[3] ? ' dis' : '') + (sub ? ' sub' : '') + (hdr ? ' hdr' : '')}, el('span', {textContent: sub || hdr ? it[0].slice(4) : it[0]}), el('span', {className: 'k', textContent: it[1]}));
+      if (sub && it[0].length > 44) d.firstChild.style.cssText = 'max-width:300px;overflow:hidden;text-overflow:ellipsis';
       d.onclick = ev => { ev.stopPropagation(); closeMenus(); it[2](); };
       dd.append(d);
     }
@@ -1914,10 +1921,17 @@ async function setImageFile(file, replace) {
     fitView();
   }
 }
+/* ===== File dialogs remember their folders (spec 12.2.1) =====
+   Each kind of dialog has its own id: the browser reopens it in the folder used last time with the same id. */
+const DLG_ID = {project: 'cd-projects', image: 'cd-images', export: 'cd-export'};
 function pickImage(replace) {
-  const f = $('#fileImg'); f.value = '';
-  f.onchange = () => { if (f.files[0]) setImageFile(f.files[0], replace && !!P.imageId); };
-  f.click();
+  const useFile = f => { if (f) setImageFile(f, replace && !!P.imageId); };
+  const fallback = () => { const f = $('#fileImg'); f.value = ''; f.onchange = () => useFile(f.files[0]); f.click(); };
+  if (window.showOpenFilePicker) {
+    window.showOpenFilePicker({id: DLG_ID.image, startIn: 'pictures', types: [{description: 'Images (BMP, JPEG, PNG)', accept: {'image/bmp': ['.bmp'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/png': ['.png']}}]})
+      .then(async ([h]) => useFile(await h.getFile()))
+      .catch(e => { if (!e || e.name !== 'AbortError') fallback(); });
+  } else fallback();
 }
 function projectToJSON() {
   const o = JSON.parse(JSON.stringify(P));
@@ -1992,13 +2006,78 @@ async function openProject() {
   if (!confirmDiscard()) return;
   if (window.showOpenFilePicker) {
     try {
-      const [h] = await window.showOpenFilePicker({types: [{description: 'Curve Digitizer project', accept: {'application/json': ['.json']}}]});
-      const f = await h.getFile(); await projectFromText(await f.text(), f.name); fileHandle = h; return;
+      const [h] = await window.showOpenFilePicker({id: DLG_ID.project, startIn: 'documents', types: [{description: 'Curve Digitizer project', accept: {'application/json': ['.json']}}]});
+      const f = await h.getFile(); await projectFromText(await f.text(), f.name); fileHandle = h; recentAdd(h); return;
     } catch (e) { if (e.name === 'AbortError') return; }
   }
   const inp = $('#fileProj'); inp.value = '';
   inp.onchange = async () => { const f = inp.files[0]; if (f) { await projectFromText(await f.text(), f.name); fileHandle = null; } };
   inp.click();
+}
+/* ===== Open Recent (spec 12.2.2) =====
+   File handles of the last projects are kept in the browser's IndexedDB (this computer, this browser profile; NOT in the project).
+   The list is shown in File → Open Recent. After a browser restart the browser asks once to allow access to the file again. */
+const RECENT_MAX = 10;
+let recentList = [];                                   // newest first: {key, name, time, handle}
+const recentOK = () => !!(window.indexedDB && window.showOpenFilePicker);
+function recentDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('CurveDigitizer_recent_v1', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('recent', {keyPath: 'key'});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+const idbReq = rq => new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+async function recentLoad() {
+  if (!recentOK()) { recentList = []; buildMenus(); return; }
+  try {
+    const db = await recentDB(); const all = await idbReq(db.transaction('recent').objectStore('recent').getAll()); db.close();
+    recentList = all.filter(e => e && e.handle).sort((a, b) => b.time - a.time).slice(0, RECENT_MAX);
+  } catch (e) { recentList = []; }
+  buildMenus();
+}
+async function recentAddNow(h) {
+  if (!recentOK() || !h) return;
+  try {
+    const db = await recentDB(), all = await idbReq(db.transaction('recent').objectStore('recent').getAll());
+    const st = () => db.transaction('recent', 'readwrite').objectStore('recent');
+    for (const e of all) { let same = false; try { same = await e.handle.isSameEntry(h); } catch (x) {} if (same) await idbReq(st().delete(e.key)); }
+    await idbReq(st().put({key: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: h.name, time: Date.now(), handle: h}));
+    const now = (await idbReq(db.transaction('recent').objectStore('recent').getAll())).sort((a, b) => b.time - a.time);
+    for (const e of now.slice(RECENT_MAX)) await idbReq(st().delete(e.key));
+    db.close();
+  } catch (e) { /* IndexedDB unavailable (private mode…): the feature is simply absent */ }
+  await recentLoad();
+}
+async function recentRemoveNow(key) {
+  try { const db = await recentDB(); await idbReq(db.transaction('recent', 'readwrite').objectStore('recent').delete(key)); db.close(); } catch (e) {}
+  await recentLoad();
+}
+async function recentClearNow() {
+  try { const db = await recentDB(); await idbReq(db.transaction('recent', 'readwrite').objectStore('recent').clear()); db.close(); } catch (e) {}
+  await recentLoad(); msg('Recent projects list cleared');
+}
+/* all list operations run one after another (no overlapping IndexedDB read-modify-write cycles) */
+let recentChain = Promise.resolve();
+const recentQueue = fn => (recentChain = recentChain.then(fn).catch(() => {}));
+const recentAdd = h => recentQueue(() => recentAddNow(h));
+const recentRemove = key => recentQueue(() => recentRemoveNow(key));
+const recentClear = () => recentQueue(() => recentClearNow());
+function fmtTime(t) { const d = new Date(t), p2 = v => String(v).padStart(2, '0'); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+async function openRecent(key) {
+  const e = recentList.find(x => x.key === key); if (!e) return;
+  if (!confirmDiscard()) return;
+  const h = e.handle;
+  try {
+    let perm = await h.queryPermission({mode: 'readwrite'});
+    if (perm !== 'granted') perm = await h.requestPermission({mode: 'readwrite'});     // needs the user's click (menu item) — done once per browser session
+    if (perm !== 'granted') { perm = await h.queryPermission({mode: 'read'}); if (perm !== 'granted') perm = await h.requestPermission({mode: 'read'}); }
+    if (perm !== 'granted') { msg('Access to "' + e.name + '" was not granted'); return; }
+  } catch (x) { msg('Cannot access "' + e.name + '": ' + (x && x.message || x)); return; }
+  let f;
+  try { f = await h.getFile(); }
+  catch (x) { msg('"' + e.name + '" was not found (moved or deleted) — removed from the list'); await recentRemove(key); return; }
+  await projectFromText(await f.text(), f.name); fileHandle = h; recentAdd(h);
 }
 async function writeHandle(h, txt) { const w = await h.createWritable(); await w.write(txt); await w.close(); }
 function download(name, txt, type) {
@@ -2013,8 +2092,8 @@ async function saveAs() {
   const txt = projectToJSON();
   if (window.showSaveFilePicker) {
     try {
-      const h = await window.showSaveFilePicker({suggestedName: fileName, types: [{description: 'Curve Digitizer project', accept: {'application/json': ['.json']}}]});
-      await writeHandle(h, txt); fileHandle = h; fileName = h.name; clearDirty(); msg('Saved: ' + fileName); return;
+      const h = await window.showSaveFilePicker({id: DLG_ID.project, startIn: fileHandle || 'documents', suggestedName: fileName, types: [{description: 'Curve Digitizer project', accept: {'application/json': ['.json']}}]});
+      await writeHandle(h, txt); fileHandle = h; fileName = h.name; clearDirty(); msg('Saved: ' + fileName); recentAdd(h); return;
     } catch (e) { if (e.name === 'AbortError') return; }
   }
   const n = prompt('File name:', fileName); if (!n) return;
@@ -2050,7 +2129,7 @@ async function exportData(kind) {
   const txt = exportText(kind), name = fileName.replace(/\.json$/i, '') + '.' + kind;
   if (window.showSaveFilePicker) {
     try {
-      const h = await window.showSaveFilePicker({suggestedName: name, types: [{description: kind.toUpperCase(), accept: {[kind === 'csv' ? 'text/csv' : 'text/plain']: ['.' + kind]}}]});
+      const h = await window.showSaveFilePicker({id: DLG_ID.export, startIn: 'documents', suggestedName: name, types: [{description: kind.toUpperCase(), accept: {[kind === 'csv' ? 'text/csv' : 'text/plain']: ['.' + kind]}}]});
       await writeHandle(h, txt); msg('Exported: ' + h.name); return;
     } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -3389,6 +3468,7 @@ refreshAll = function () { updateFitBad(); _refreshAll(); };
 P = defaultProject();
 refreshAll(); setMode('digitize'); fitView(); clearDirty();
 msg('Open an image: File → Open Image…, or drag & drop BMP / JPEG / PNG onto the working area');
+recentLoad();                                           // File → Open Recent
 
 </script>
 </body>
