@@ -10,6 +10,22 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [2.0.4] - 2026-12-26
+
+### Added
+- **Table-to-Plot Point Highlighting (`plotHighlights`):**
+  - Double-clicking a populated cell in the data table now toggles a transient highlight ring around the corresponding point on the plot (solid ring for source `X/Y` points, dashed ring for normalized `X'/Y'` points); single-clicking an empty cell clears all highlights [0.1.19].
+- **Release Metadata & Legal Text:**
+  - Populated the `DISCLAIMER_TEXT` and `LICENSE_TEXT` release markers with the full MIT License and software disclaimer [0.1.19].
+
+### Changed
+- **Full Model Re-Initialization on Component Change (`Formulize`):**
+  - Changing a fragment's component type now re-initializes the model parameters (`reinitModel`) and clears stale recommendations and validation results [0.1.19].
+
+### Fixed
+- **Empty-Fragment Fit Guard (`runFit`):**
+  - Checked fragment point availability before recording an Undo snapshot or modifying model bounds, and respected the *"Don't ask for confirmation"* setting when warning about empty fragments [0.1.19].
+
 ## [Application [2.0.3] - 2026-12-26
 
 ### Added
