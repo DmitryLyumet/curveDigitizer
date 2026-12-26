@@ -10,6 +10,26 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.2.1] - 2026-12-26
+
+### Added
+- **Live Number Format Pattern in `Format → Table → Precision, digits` (`11.10`):**
+  - Added a monospace format preview (`x.xx`, `y.yyyy`, `x'.xx`, `y'.yyyy`, or `x` with no decimal point when set to `0`) next to each of the four precision fields (`X`, `Y`, `X'`, `Y'`) [0.1.19].
+  - Updates immediately as valid decimal counts (`0…15`) are typed or restored via Undo/Redo, matches the field label color, and truncates cleanly with ellipsis on narrow panels without introducing horizontal scrolling [0.1.19].
+
+### Changed
+- **Version Metadata (`12.1`):** Updated `APP_VERSION` to **`2.2.1`** (project JSON schema unchanged) [0.1.19, 0.1.20].
+
+## Requirements [2.2.1] - 2026-12-26
+
+### Added
+- **Live Number Format Preview in `Format → Table → Precision, digits` (`11.10`):**
+  - Added a monospace pattern indicator (`x.xx`, `y.yyyy`, `x'.xx`, `y'.yyyy`, or `x` with no decimal point when set to `0`) next to each of the four precision fields (`X`, `Y`, `X'`, `Y'`) [0.1.19].
+  - Updates live as valid decimal counts (`0…15`) are typed or changed via Undo/Redo, matches the field label color, and truncates cleanly with ellipsis on narrow panels without introducing horizontal scrolling [0.1.19].
+
+### Changed
+- **Version Metadata (`12.1`):** Updated application and project version string to **`2.2.1`** (project file schema unchanged) [0.1.19].
+
 ## Application [2.2.0] - 2026-12-26
 
 ### Added
