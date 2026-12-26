@@ -12,15 +12,15 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.0.4';        // shown in Help > About; also written to the project file
+const APP_VERSION = '2.0.5';        // shown in Help > About; also written to the project file
 const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to the project file
 </script>
 
 <!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
-<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_RU.html</script>
+<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_v2.0.5_RU.html</script>
 
 <!-- >>>>> MARKER 2 of 4: HELP FILE NAME, ENGLISH. Opened by Help > User Guide > English. The file must lie in the same folder as this file. <<<<< -->
-<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_EN.html</script>
+<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_v2.0.5_EN.html</script>
 
 <!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer"). Line breaks are kept as typed. <<<<< -->
 <!--[PLACE THE DISCLAIMER TEXT HERE - replace this line]-->
@@ -29,7 +29,7 @@ const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to th
 <p><b>License</b></p>
 <p>This project is released under the <b>MIT License</b>. See the <a href="LICENSE">"LICENSE"</a> file for details.</p>
 <p><b>Disclaimer</b></p>
-This software is provided <b>"AS IS"</b>, without warranty of any kind, express or implied, including but not limited to accuracy, reliability, or fitness for a particular purpose.<br>
+THE SOFTWARE IS PROVIDED <b>"AS IS"</b>, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ACCURACY, RELIABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.<br>
 <br>
 You use this application and any outputs it generates at your own risk.<br>
 <br>
@@ -1787,7 +1787,7 @@ function refreshSerList() {
   for (const s of P.series) {
     const d = el('div', {className: 'sl' + (s.id === P.ui.active ? ' act' : '')});
     d.innerHTML = `<span class="sw" style="background:${s.color}"></span><span class="nm"></span><span class="ic" title="${s.visible ? 'Visible — click to hide' : 'Hidden — click to show'}">${s.visible ? '◉' : '○'}</span><span class="ic" title="${s.locked ? 'Locked — click to unlock' : 'Unlocked — click to lock'}" style="${s.locked ? 'color:#c00;font-weight:700' : ''}">${s.locked ? '■' : '□'}</span>`;
-    d.querySelector('.nm').textContent = s.title + '  (' + goodPts(s).length + ')';
+    d.querySelector('.nm').textContent = s.title;
     const ics = d.querySelectorAll('.ic');
     ics[0].onclick = ev => { ev.stopPropagation(); commit(() => { seriesById(s.id).visible = !s.visible; }); };
     ics[1].onclick = ev => { ev.stopPropagation(); commit(() => { seriesById(s.id).locked = !s.locked; }); };
@@ -3604,7 +3604,7 @@ function refreshFitWin() {
     ty.onchange = () => mcommit((mm, ss) => {
       const cm = mm.comps[k]; if (cm.type === ty.value) return;
       cm.type = ty.value;
-      if (ty.value === 'custom' && !cm.formula) cm.formula = `q${cm.uid}_a+q${cm.uid}_b*x`;
+      if (cm.type === 'custom' && !cm.formula) cm.formula = `q${cm.uid}_a+q${cm.uid}_b*x`;
       reinitModel(mm, ss);
       fitRecs = []; valRes = null;
       setFitStatus('Component type changed: model re-initialised.');
