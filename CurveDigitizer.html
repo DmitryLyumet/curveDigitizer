@@ -33,7 +33,7 @@
 *{box-sizing:border-box}
 :root{--bh:26px;--panel:#ffffff}
 html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;background:#f3f3f3;overflow:hidden}
-#app{display:grid;grid-template-rows:26px 38px 1fr 24px;height:100vh}
+#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:26px 38px 1fr 24px;height:100vh}      /* the column is exactly as wide as the window (a long status message must not widen the page) */
 #menubar{display:flex;background:#fff;border-bottom:1px solid #ccc;user-select:none}
 .menu{position:relative;padding:4px 12px;cursor:default}
 .menu:hover,.menu.open{background:#e5eefa}
@@ -54,6 +54,8 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .sep{border-top:1px solid #ddd;margin:3px 0}
 /* Help is the LAST menu and sits at the right edge of the menu bar; its drop-down is right-aligned and its flyout opens to the LEFT */
 .menu.right{margin-left:auto}
+.menu.helpbtn{padding:0;background:transparent!important;cursor:default}
+.menu.helpbtn .dd{top:calc(100% + 2px)}
 .menu.right .dd{left:auto;right:0}
 .mi.rcl{justify-content:flex-start;gap:8px}
 .mi.rcl .arr{color:#444;font-size:12px}
@@ -73,9 +75,9 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .abName{font-size:20px;font-weight:600;color:#1f3a63}
 .abFoot{flex:none;display:flex;justify-content:flex-end;padding:2px 0 2px}
 .abFoot button{min-width:96px}
-#toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc}
+#toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc;min-width:0}
 .tblock{display:flex;align-items:center;gap:4px}
-.tgap{width:32px;flex:none}
+.tgap{width:32px;flex:0 1 32px;min-width:12px}      /* gaps between toolbar blocks: 32 px, shrinking down to 12 px only when the window is too narrow for all blocks */
 button{font:inherit;height:var(--bh);padding:0 10px;border:1px solid #aaa;background:#fff;border-radius:3px;cursor:pointer;white-space:nowrap}
 button:hover{background:#e8f0fb}
 button.on{background:#cfe0f7;border-color:#4a7fc8}
@@ -229,6 +231,8 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
    <button id="bSave" title="Save Project (Ctrl+S)">Save</button>
    <button id="bOpen" title="Open Project (Ctrl+O)">Open</button>
   </div>
+  <!-- Help button: right end of the toolbar. Same drop-down as the Help menu (User Guide ◂ / About). It is a ".menu" wrapper, so the menu logic (one open menu, Esc, click outside) applies. -->
+  <div class="menu right helpbtn" id="helpBtnWrap"><button id="bHelp" title="Help">Help</button></div>
  </div>
  <div id="main">
   <div id="left">
@@ -1962,6 +1966,28 @@ function aboutDialog() {
   bg.addEventListener('keydown', e => e.stopPropagation());      // application hot keys (I, G, D, P, F, Ctrl+Z …) do not act behind the dialog; arrows / PageDown still scroll
   bd.focus();
 }
+function fillHelpDropdown(dd) {                  // the content of the Help drop-down (used by the Help menu and by the toolbar Help button)
+  dd.append(buildHelpItem(), el('div', {className: 'sep'}));
+  const a = el('div', {className: 'mi'}, el('span', {textContent: 'About'}), el('span', {className: 'k'}));
+  a.onclick = ev => { ev.stopPropagation(); closeMenus(); aboutDialog(); };
+  dd.append(a);
+  dd.onclick = ev => { ev.stopPropagation(); collapseRecent(); };
+}
+/* HOOK for a context help (planned, NOT supported yet): the toolbar Help button may later open the help topic of the current mode
+   (mode → anchor in the user guide). Today every mode gives the same result as the Help menu. */
+const HELP_TOPIC_BY_MODE = {image: null, grid: null, digitize: null, process: null};      // null = no mode specific topic (the Help drop-down is shown)
+function onHelpButton() {
+  const w = $('#helpBtnWrap'), topic = HELP_TOPIC_BY_MODE[mode];
+  if (topic) { /* future: open the user guide at this topic */ }
+  const o = w.classList.contains('open'); closeMenus(); if (!o) w.classList.add('open');
+}
+function buildHelpButton() {                     // (re)builds the drop-down of the toolbar button together with the other menus
+  const w = $('#helpBtnWrap'); if (!w) return;
+  w.querySelectorAll('.dd').forEach(x => x.remove());
+  const dd = el('div', {className: 'dd'}); fillHelpDropdown(dd); w.append(dd);
+  $('#bHelp').onclick = ev => { ev.stopPropagation(); onHelpButton(); };
+  w.onmouseenter = () => { if (document.querySelector('.menu.open') && !w.classList.contains('open')) { closeMenus(); w.classList.add('open'); } };
+}
 function buildMenus() {
   const s = activeSeries();
   const M = {
@@ -2006,6 +2032,7 @@ function buildMenus() {
     m.onmouseenter = () => { if (document.querySelector('.menu.open') && !m.classList.contains('open')) { closeMenus(); m.classList.add('open'); } };
     bar.append(m);
   }
+  buildHelpButton();
 }
 window.addEventListener('mousedown', e => { if (!e.target.closest('.menu')) closeMenus(); });
 function updateStatus(s, val) {

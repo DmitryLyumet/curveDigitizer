@@ -10,6 +10,17 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [2.0.1] - 2026-12-26
+
+### Added
+- **Right-Pinned Toolbar `Help` Button (`2.5`, `2.8`):**
+  - Added a **Help** button (`#bHelp`, `26 px` height) pinned to the right edge of the toolbar (`#helpBtnWrap`, `fillHelpDropdown`, `buildHelpButton`) sharing the exact same dropdown items (**◂ User Guide** and **About**) and keyboard/outside-click behavior as the menu bar **Help** menu, plus a `HELP_TOPIC_BY_MODE` hook for future mode-specific context help [0.1.19].
+
+### Changed
+- **Responsive Toolbar Spacing & Page Width Containment (`2.5`):**
+  - Updated toolbar inter-block gaps (`.tgap`) to compress dynamically from `32 px` down to `12 px` (`flex: 0 1 32px; min-width: 12px`) on narrow viewports so the right-pinned **Help** button stays visible [0.1.19].
+  - Constrained `#app` (`grid-template-columns: minmax(0, 1fr)`) and `#toolbar` (`min-width: 0`) so long status bar messages no longer widen the page layout [0.1.19].
+
 ## [Application [2.0.0] - 2026-12-26
 
 ### Added
