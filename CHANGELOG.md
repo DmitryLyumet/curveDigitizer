@@ -10,6 +10,30 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.7] - 2026-12-26
+
+### Added
+- **Resizable & Persistent `Formulize` Window:**
+  - Added 8-direction drag resize handles (`.rz`: 4 edges and 4 corners) to the `Formulize` window (default width `700 px` with auto-height; minimum `640 × 300 px`, clamped within browser viewport bounds) [0.1.19].
+  - Double-clicking any window border or corner resets the window to its default size (`700 px` width, content-fitted height), while the **Residuals** canvas dynamically scales to the full window width (`drawResiduals`) [0.1.19].
+  - Persists window position and size (`fitUi.win`) in the project JSON file as a view setting (excluded from Undo history) [0.1.19].
+
+### Changed
+- **Two-Row `Formulize → Output` Layout:**
+  - Reorganized the `Output` section into a 3-column grid: row 1 places **Function** alongside all four action buttons (`Validate`, `Copy Formula (text)`, `Copy Excel block`, `Copy Excel formula`) on a single non-wrapping line, and row 2 aligns **Arguments** with the **Copy arguments** checkbox [0.1.19].
+
+## [Requirements 1.9.7] - 2026-12-26
+
+### Added
+- **Resizable & Persistent `Formulize` Window:**
+  - Added edge and corner drag resizing to the `Formulize` window (default width `700 px` with auto-height; minimum `640 × 300 px`, constrained within viewport bounds) [0.1.15].
+  - Double-clicking any window border or corner resets the window to its default size (`700 px` width, content-fitted height), while the **Residuals** plot dynamically adapts to the window width [0.1.15].
+  - Persists window position and size (`fitUi.win`) in the project JSON file as a view preference (excluded from Undo history) [0.1.15].
+
+### Changed
+- **Refined `Formulize → Output` Row Layout:**
+  - Arranged the `Output` block into two aligned rows: row 1 places **Function** alongside all four action buttons (`Validate`, `Copy Formula (text)`, `Copy Excel block`, `Copy Excel formula`) on a single line, and row 2 aligns **Arguments** with the **Copy arguments** checkbox [0.1.15].
+
 ## [Application [1.9.5] - 2026-12-26
 
 ### Changed
