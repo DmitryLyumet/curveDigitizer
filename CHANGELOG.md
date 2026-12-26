@@ -10,6 +10,12 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [2.0.2] - 2026-12-26
+
+### Changed
+- **`Help` Menu Bar Placement (`2.1`):**
+  - Positioned the **Help** menu immediately after **Tools** on the left side of the menu bar instead of pinning it to the far-right edge (keeping the **Help** button on the toolbar pinned to the right) [0.1.19].
+
 ## [Application [2.0.1] - 2026-12-26
 
 ### Added

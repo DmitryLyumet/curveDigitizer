@@ -52,7 +52,7 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .fly.show{display:block}
 .fly .nm{flex:1 1 auto;min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .sep{border-top:1px solid #ddd;margin:3px 0}
-/* Help is the LAST menu and sits at the right edge of the menu bar; its drop-down is right-aligned and its flyout opens to the LEFT */
+/* Help is the LAST menu of the menu bar (right after Tools); the toolbar Help BUTTON (.menu.right.helpbtn) sits at the right edge; the User Guide flyout opens to the LEFT in both */
 .menu.right{margin-left:auto}
 .menu.helpbtn{padding:0;background:transparent!important;cursor:default}
 .menu.helpbtn .dd{top:calc(100% + 2px)}
@@ -2011,11 +2011,11 @@ function buildMenus() {
       ['Show / Hide', '', () => commit(() => { activeSeries().visible = !activeSeries().visible; }), !s]],
     Tools: [['Validate Sheet', '', validateSheet], ['Interpolation Methods…', '', () => methodConfig(P.renormCfg.method === 'ss' || P.renormCfg.method === 'rbf' ? P.renormCfg.method : 'ss')],
       '-', ['Snap (reserved)', '', () => {}, true]],
-    Help: ['userguide', '-', ['About', '', aboutDialog]]          // Help is ALWAYS the last menu (new menus are inserted before it)
+    Help: ['userguide', '-', ['About', '', aboutDialog]]          // Help is ALWAYS the last menu of the menu bar, placed right after the previous menu (new menus are inserted before it)
   };
   const bar = $('#menubar'); bar.innerHTML = '';
   for (const name in M) {
-    const m = el('div', {className: 'menu' + (name === 'Help' ? ' right' : ''), textContent: name}), dd = el('div', {className: 'dd'});
+    const m = el('div', {className: 'menu', textContent: name}), dd = el('div', {className: 'dd'});
     for (const it of M[name]) {
       if (it === '-') { dd.append(el('div', {className: 'sep'})); continue; }
       if (it === 'recent') { dd.append(buildRecentItem()); continue; }
