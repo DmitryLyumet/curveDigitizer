@@ -10,6 +10,24 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.8] - 2026-12-26
+
+### Fixed
+- **Persistent Starting Folder in File Dialogs (`12.2.1`, `12.2.2`):**
+  - Replaced hardcoded `startIn: 'documents'` / `'pictures'` strings with file-handle references (`startFor`, `callPicker`), preventing browsers (especially when running locally over `file://`) from ignoring the last used directory [0.1.19].
+  - **Open Project**, **Save Project As…**, and **Export TXT/CSV** now open in the folder of the active project—or fall back to the most recent project in **Open Recent** [0.1.19].
+  - **Open Image…** now remembers and reopens in the folder of the last selected image (`lastImgHandle`, stored locally in `IndexedDB` under reserved key `__img` and preserved across **Clear Recent**) [0.1.19].
+  - Added automatic fallback retry without `startIn` if a referenced file or folder was moved or deleted [0.1.19].
+
+## [Requirements 1.9.8] - 2026-12-26
+
+### Fixed
+- **Persistent Starting Folder in File Dialogs (`12.2.1`, `12.2.2`):**
+  - Removed fixed `startIn: 'documents'` / `'pictures'` overrides that prevented browsers (especially on `file://`) from reopening the last used directory [0.1.19].
+  - **Open Project**, **Save Project As…**, and **Export TXT/CSV** now start in the folder of the active project—or fall back to the most recent project in **Open Recent** [0.1.19].
+  - **Open Image…** now remembers and reopens in the folder of the last selected image (stored locally in the browser and preserved across **Clear Recent**) [0.1.19].
+  - Added automatic fallback retry without `startIn` if a previously referenced file or folder was moved or deleted [0.1.19].
+
 ## [Application [1.9.7] - 2026-12-26
 
 ### Added
