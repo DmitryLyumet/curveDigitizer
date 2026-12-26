@@ -10,6 +10,23 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.1.2] - 2026-12-26
+
+### Changed
+- **Dynamic Browser Tab Title from `APP_NAME` (`2.8`):** Updated `setDirty()` and `clearDirty()` to format the browser tab title using `APP_NAME` (`"[* ]<APP_NAME> — <filename>"`) instead of a hardcoded string, keeping `About` and the tab title synchronized [0.1.19].
+- **Version Metadata:** Bumped `APP_VERSION` and project schema version to **`2.1.2`** [0.1.19].
+
+### Fixed
+- **Unified Modal Shortcut Lock (`2.9`):** Added centralized modal handling (`topModal`, `modalKey`, `modalWire`) across **all** modal dialogs (`Project Settings`, `Normalize`, `Interpolation Methods`, `About`, `Close Project`, and nested modals) so shortcuts like `Ctrl+N`, `Ctrl+Z`, `Ctrl+S`, `Ctrl+O`, and table keys cannot trigger behind an open modal [0.1.19]. Only dialog controls (`Tab`, `Enter`, `Space`, text inputs/scrolling, and `Esc` where cancelable) remain active, while the non-modal **Formulize** window preserves application shortcuts [0.1.19].
+
+## Requirements [2.1.2] - 2026-12-26
+
+### Changed
+- **Dynamic Browser Tab Title from `APP_NAME` (`2.8`):** Browser tab titles now use the `APP_NAME` constant (`"[* ]<APP_NAME> — <filename>"`) instead of a hardcoded string, updating automatically alongside `About` when `APP_NAME` is customized [0.1.19].
+
+### Fixed
+- **Unified Modal Shortcut Lock (`2.9`):** Extended global keyboard shortcut blocking to **all** modal dialogs (`Project Settings`, `Normalize`, `Interpolation Methods`, `About`, `Close Project`, and nested modals) so shortcuts like `Ctrl+N`, `Ctrl+Z`, `Ctrl+S`, and `Ctrl+O` cannot trigger behind an open dialog [0.1.19]. Only dialog-specific controls (`Tab`, `Enter`, `Space`, text inputs/scrolling, and `Esc` where cancelable) remain active, while the non-modal **Formulize** window keeps application shortcuts enabled [0.1.19].
+
 ## Application [2.1.1] - 2026-12-26
 
 ### Changed
