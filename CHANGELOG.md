@@ -10,6 +10,55 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.2.0] - 2026-12-26
+
+### Added
+- **New `Format → Table` Element (`tablePane`, `#tblLink`):**
+  - Added **Table** to the Format Pane (also opened by single- or double-clicking the **Table** link above the data table) [0.1.19].
+  - Added project-wide default **Column names** (`X`, `Y`, `X'`, `Y'`) with an **Apply to all series** button (with confirmation unless *"Don't ask for confirmation"* is enabled) [0.1.19].
+  - Added **Precision, digits** (`0…15`) with four independent decimal-place settings for `X`, `Y`, `X'`, and `Y'` (default: `2, 4, 2, 4`) applied across the table, `Ctrl+C` copy, and `TXT`/`CSV` export [0.1.19].
+- **Per-Series Column Names (`sNames`, `Format → Series`):**
+  - Added a **Column names** group (`X`, `Y`, `X'`, `Y'` + **Defaults** button) in `Format → Series` so each series stores its own column headers [0.1.19].
+  - New series inherit column names from the active series (or `Table` defaults when none is active), and `Copy / Paste / Duplicate` preserves them; editing remains allowed even on locked series [0.1.19].
+- **Independent Axis Titles (`axes.x.title`, `axes.y.title`):**
+  - Decoupled plot axis titles from series column names: `Horizontal Axis` and `Vertical Axis` now have their own **Title** fields (defaulting to `X` and `Y`) used on the chart and in the status bar [0.1.19].
+
+### Changed
+- **Simplified Left Panel Header (`#tblHead`):**
+  - Removed the editable 4-column name row above the table and replaced the `Title` input with a clickable **Table** link (opening `Format → Table`) and a read-only active series title label [0.1.19, 0.1.20].
+- **Active-Series Labels in Formulas & Export (`exportText`, `argFnNames`):**
+  - Table column headers, per-series export headers, and `Formulize` variables/messages now use the active series' column names [0.1.19].
+- **Project Schema `v2.2.0` & Migration (`projectFromText`):**
+  - Bumped `APP_VERSION` to **`2.2.0`** and added automatic migration for older projects (populating axis titles, default `Table` column names, per-series column names, and `X'`/`Y'` precisions without altering existing layouts) [0.1.19, 0.1.20].
+
+### Removed
+- **Series Precision Group:** Removed the redundant `Table / export precision` group from `Format → Series` (moved to `Format → Table`) [0.1.19, 0.1.20].
+
+## Requirements [2.2.0] - 2026-12-26
+
+### Added
+- **New `Format → Table` Element (`2.3`, `11.10`):**
+  - Added **Table** to the Format Pane (also opened by single- or double-clicking the **Table** label above the data table) [0.1.19].
+  - Added project-wide default **Column names** (`X`, `Y`, `X'`, `Y'`) with an **Apply to all series** button (with confirmation unless *"Don't ask for confirmation"* is enabled) [0.1.19].
+  - Added **Precision, digits** (`0…15`) with four independent decimal-place settings for `X`, `Y`, `X'`, and `Y'` (default: `2, 4, 2, 4`) applied across the table, `Ctrl+C` clipboard copy, and `TXT`/`CSV` export [0.1.19].
+- **Per-Series Column Names (`8.1`, `8.2`, `8.3`):**
+  - Added a **Column names** group (`X`, `Y`, `X'`, `Y'` + **Defaults** button) in `Format → Series` so each series stores its own column headers [0.1.19].
+  - New series inherit column names from the active series (or from `Table` defaults when none is active), and `Copy / Paste / Duplicate` preserves them [0.1.19]. Editing column names remains allowed even on locked series [0.1.19].
+- **Independent Axis Titles (`7.9`, `2.2`):**
+  - Decoupled plot axis titles from series column names: `Horizontal Axis` and `Vertical Axis` now have their own **Title** fields (`axes.x.title`, `axes.y.title`, defaulting to `X` and `Y`) used on the chart and in the status bar [0.1.19].
+
+### Changed
+- **Simplified Left Panel Header (`2`, `11.1`):**
+  - Removed the editable 4-column name row above the table [0.1.19].
+  - Replaced the `Title` input with a clickable **Table** link (opening `Format → Table`) and a read-only active series title label [0.1.19].
+- **Active-Series Labels in Formulas & Export (`14.2`, `16.14`):**
+  - Table column headers, per-series export headers, and `Formulize` variables/messages now use the active series' column names [0.1.19].
+- **Project Schema `v2.2.0` & Migration (`12.2`):**
+  - Bumped project version to **`2.2.0`** and added automatic migration for older projects (populating axis titles, default `Table` column names, per-series column names, and `X'`/`Y'` precisions without altering existing layouts) [0.1.19].
+
+### Removed
+- **Series Precision Group (`8.3`):** Removed the redundant `Table / export precision` group from `Format → Series` (moved to `Format → Table`) [0.1.19].
+
 ## Application [2.1.2] - 2026-12-26
 
 ### Changed
