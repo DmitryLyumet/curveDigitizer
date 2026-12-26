@@ -19,6 +19,12 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .mi .k{color:#777}
 .mi.sub{padding-left:30px}
 .mi.hdr{font-weight:600;color:#2a4f86;pointer-events:none}
+.rcw{position:relative}
+.mi.rc.open{background:#dbe8f8}
+.mi.rc .arr{color:#444;font-size:12px}
+.fly{display:none;position:absolute;left:100%;top:-4px;min-width:280px;background:#fff;border:1px solid #bbb;box-shadow:2px 3px 8px rgba(0,0,0,.2);z-index:55;padding:3px 0}
+.fly.show{display:block}
+.fly .nm{flex:1 1 auto;min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .sep{border-top:1px solid #ddd;margin:3px 0}
 #toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc}
 .tblock{display:flex;align-items:center;gap:4px}
@@ -1779,15 +1785,50 @@ function buildFmt() {
 $('#fmtSel').addEventListener('change', e => selectFmt(e.target.value));
 
 /* ===================== Menus & status ===================== */
-function closeMenus() { document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); }
+/* File → Open Recent is a fixed-size item with a flyout to the right (spec 2.1, 12.2.2): the width of the File menu
+   does not depend on the stored list. The flyout opens/closes by clicking "Open Recent"; clicking anywhere else in the menu collapses it. */
+let recentFlyOpen = false;
+function collapseRecent() {
+  recentFlyOpen = false;
+  document.querySelectorAll('.fly.show').forEach(f => f.classList.remove('show'));
+  document.querySelectorAll('.mi.rc.open').forEach(x => { x.classList.remove('open'); });
+}
+function closeMenus() { collapseRecent(); document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); }
+function buildRecentItem() {
+  const wrap = el('div', {className: 'rcw'});
+  const item = el('div', {className: 'mi rc', title: 'Recent projects'}, el('span', {textContent: 'Open Recent'}), el('span', {className: 'arr', textContent: '▸'}));
+  const fly = el('div', {className: 'fly'});
+  if (!recentOK()) fly.append(el('div', {className: 'mi dis'}, el('span', {textContent: '(not supported in this browser)'})));
+  else for (const e of recentList) {
+    const d = el('div', {className: 'mi', title: e.name}, el('span', {className: 'nm', textContent: e.name}), el('span', {className: 'k', textContent: fmtTime(e.time)}));
+    d.onclick = ev => { ev.stopPropagation(); closeMenus(); openRecent(e.key); };
+    fly.append(d);
+  }
+  if (recentOK() && recentList.length) fly.append(el('div', {className: 'sep'}));
+  const clr = el('div', {className: 'mi' + (recentOK() && recentList.length ? '' : ' dis')}, el('span', {textContent: 'Clear Recent'}));
+  clr.onclick = ev => { ev.stopPropagation(); closeMenus(); recentClear(); };
+  fly.append(clr);
+  const setOpen = on => {
+    recentFlyOpen = on; fly.classList.toggle('show', on); item.classList.toggle('open', on);
+    if (on) {                                   // keep the flyout inside the window: right side, else left side, else shrink (names are truncated)
+      fly.style.left = '100%'; fly.style.right = 'auto'; fly.style.maxWidth = ''; fly.style.minWidth = '';
+      const dr = fly.parentElement.parentElement.getBoundingClientRect(), nat = fly.getBoundingClientRect().width;
+      const roomR = innerWidth - dr.right - 4, roomL = dr.left - 4;
+      if (nat <= roomR) { /* fits on the right */ }
+      else if (nat <= roomL) { fly.style.left = 'auto'; fly.style.right = '100%'; }
+      else { const left = roomL > roomR; const room = Math.max(120, left ? roomL : roomR); fly.style.maxWidth = room + 'px'; fly.style.minWidth = Math.min(280, room) + 'px'; if (left) { fly.style.left = 'auto'; fly.style.right = '100%'; } }
+    }
+  };
+  item.onclick = ev => { ev.stopPropagation(); setOpen(!fly.classList.contains('show')); };      // click again → collapse
+  fly.onclick = ev => ev.stopPropagation();
+  wrap.append(item, fly);
+  return wrap;               // a rebuilt menu always starts collapsed
+}
 function buildMenus() {
   const s = activeSeries();
   const M = {
     File: [['New Project', 'Ctrl+N', newProject], ['Open Project…', 'Ctrl+O', openProject],
-      ['hdr:Open Recent', '', () => {}],
-      ...(!recentOK() ? [['sub:(not supported in this browser)', '', () => {}, true]]
-        : recentList.length ? recentList.map(e => ['sub:' + e.name, fmtTime(e.time), () => openRecent(e.key)]) : [['sub:(empty)', '', () => {}, true]]),
-      ['sub:Clear Recent', '', recentClear, !recentList.length],
+      'recent',
       '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], '-',
       ['Open Image…', '', () => pickImage(true)], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
@@ -1812,12 +1853,14 @@ function buildMenus() {
     const m = el('div', {className: 'menu', textContent: name}), dd = el('div', {className: 'dd'});
     for (const it of M[name]) {
       if (it === '-') { dd.append(el('div', {className: 'sep'})); continue; }
+      if (it === 'recent') { dd.append(buildRecentItem()); continue; }
       const sub = it[0].startsWith('sub:'), hdr = it[0].startsWith('hdr:');
       const d = el('div', {className: 'mi' + (it[3] ? ' dis' : '') + (sub ? ' sub' : '') + (hdr ? ' hdr' : '')}, el('span', {textContent: sub || hdr ? it[0].slice(4) : it[0]}), el('span', {className: 'k', textContent: it[1]}));
       if (sub && it[0].length > 44) d.firstChild.style.cssText = 'max-width:300px;overflow:hidden;text-overflow:ellipsis';
       d.onclick = ev => { ev.stopPropagation(); closeMenus(); it[2](); };
       dd.append(d);
     }
+    dd.onclick = ev => { ev.stopPropagation(); collapseRecent(); };       // separator / padding: collapse the flyout, menu stays open
     m.append(dd);
     m.onclick = () => { const o = m.classList.contains('open'); closeMenus(); if (!o) m.classList.add('open'); };
     m.onmouseenter = () => { if (document.querySelector('.menu.open') && !m.classList.contains('open')) { closeMenus(); m.classList.add('open'); } };

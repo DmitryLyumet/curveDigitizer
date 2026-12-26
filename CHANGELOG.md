@@ -10,6 +10,20 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.4] - 2026-12-26
+
+### Changed
+- **Compact `File → Open Recent ▸` Flyout Submenu:**
+  - Replaced the inline recent-files list in the `File` menu with a single fixed-size **Open Recent ▸** item (`buildRecentItem`, `.fly`) so the `File` menu dimensions remain constant regardless of how many recent projects are stored [0.1.18].
+  - Added toggle-on-click behavior (`collapseRecent`), automatic collapsing when clicking elsewhere in the menu, and viewport-aware positioning that flips left or constrains width near window borders [0.1.18].
+
+## [Requirements 1.9.4] - 2026-12-26
+
+### Changed
+- **Compact `File → Open Recent ▸` Flyout Submenu:**
+  - Replaced the inline recent-files list in the `File` menu with a single fixed-size **Open Recent ▸** item that opens a right-aligned flyout submenu containing up to 10 recent projects and the **Clear Recent** action [0.1.15].
+  - Keeps the `File` menu dimensions constant regardless of how many recent projects are stored, with toggle-on-click behavior and automatic viewport edge placement (flipping left when near the right window border) [0.1.15].
+
 ## [Application [1.9.3] - 2026-12-26
 
 ### Added
