@@ -10,6 +10,89 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.7] - 2026-12-26
+
+### Added
+- **Resizable & Persistent `Formulize` Window:**
+  - Added 8-direction drag resize handles (`.rz`: 4 edges and 4 corners) to the `Formulize` window (default width `700 px` with auto-height; minimum `640 × 300 px`, clamped within browser viewport bounds) [0.1.19].
+  - Double-clicking any window border or corner resets the window to its default size (`700 px` width, content-fitted height), while the **Residuals** canvas dynamically scales to the full window width (`drawResiduals`) [0.1.19].
+  - Persists window position and size (`fitUi.win`) in the project JSON file as a view setting (excluded from Undo history) [0.1.19].
+
+### Changed
+- **Two-Row `Formulize → Output` Layout:**
+  - Reorganized the `Output` section into a 3-column grid: row 1 places **Function** alongside all four action buttons (`Validate`, `Copy Formula (text)`, `Copy Excel block`, `Copy Excel formula`) on a single non-wrapping line, and row 2 aligns **Arguments** with the **Copy arguments** checkbox [0.1.19].
+
+## [Requirements 1.9.7] - 2026-12-26
+
+### Added
+- **Resizable & Persistent `Formulize` Window:**
+  - Added edge and corner drag resizing to the `Formulize` window (default width `700 px` with auto-height; minimum `640 × 300 px`, constrained within viewport bounds) [0.1.15].
+  - Double-clicking any window border or corner resets the window to its default size (`700 px` width, content-fitted height), while the **Residuals** plot dynamically adapts to the window width [0.1.15].
+  - Persists window position and size (`fitUi.win`) in the project JSON file as a view preference (excluded from Undo history) [0.1.15].
+
+### Changed
+- **Refined `Formulize → Output` Row Layout:**
+  - Arranged the `Output` block into two aligned rows: row 1 places **Function** alongside all four action buttons (`Validate`, `Copy Formula (text)`, `Copy Excel block`, `Copy Excel formula`) on a single line, and row 2 aligns **Arguments** with the **Copy arguments** checkbox [0.1.15].
+
+## [Application [1.9.5] - 2026-12-26
+
+### Changed
+- **Hover-Activated `File → Open Recent ▸` Flyout Submenu:**
+  - Updated the `Open Recent ▸` flyout submenu to open and close automatically on **mouse hover** (`RECENT_OPEN_DELAY = 120 ms` to prevent flicker when passing over the item, and `RECENT_CLOSE_DELAY = 250 ms` to keep the submenu open during diagonal cursor movement) [0.1.19].
+  - Clicking **Open Recent ▸** now opens the flyout immediately without toggling it closed on a second click, ensuring reliable operation on touch screens [0.1.19].
+
+## [Requirements 1.9.5] - 2026-12-26
+
+### Changed
+- **Hover-Activated `File → Open Recent ▸` Flyout Submenu:**
+  - Updated the `Open Recent ▸` flyout submenu to open and close automatically on **mouse hover** (~0.1 s open delay to prevent flicker, ~0.25 s close delay to allow diagonal cursor movement) [0.1.19].
+  - Clicking **Open Recent ▸** now opens the flyout immediately without toggling it closed on a second click, ensuring reliable operation on touch screens [0.1.19].
+
+## [Application [1.9.4] - 2026-12-26
+
+### Changed
+- **Compact `File → Open Recent ▸` Flyout Submenu:**
+  - Replaced the inline recent-files list in the `File` menu with a single fixed-size **Open Recent ▸** item (`buildRecentItem`, `.fly`) so the `File` menu dimensions remain constant regardless of how many recent projects are stored [0.1.18].
+  - Added toggle-on-click behavior (`collapseRecent`), automatic collapsing when clicking elsewhere in the menu, and viewport-aware positioning that flips left or constrains width near window borders [0.1.18].
+
+## [Requirements 1.9.4] - 2026-12-26
+
+### Changed
+- **Compact `File → Open Recent ▸` Flyout Submenu:**
+  - Replaced the inline recent-files list in the `File` menu with a single fixed-size **Open Recent ▸** item that opens a right-aligned flyout submenu containing up to 10 recent projects and the **Clear Recent** action [0.1.15].
+  - Keeps the `File` menu dimensions constant regardless of how many recent projects are stored, with toggle-on-click behavior and automatic viewport edge placement (flipping left when near the right window border) [0.1.15].
+
+## [Application [1.9.3] - 2026-12-26
+
+### Added
+- **Recent Projects Menu (`File → Open Recent`):**
+  - Added an **Open Recent** section in the `File` menu displaying up to **10** recently opened or saved projects (`filename — date & time`, deduplicated) with one-click opening and a **Clear Recent** action [0.1.13].
+  - Persists `FileSystemFileHandle` entries locally in browser `IndexedDB` (`CurveDigitizer_recent_v1`), handling browser session permission prompts and automatically removing moved or deleted files [0.1.13].
+- **Persistent Dialog Directories:**
+  - Configured File System Access API pickers (`DLG_ID`) to remember the last used folder independently for **projects** (`Open Project`, `Save Project As`), **images** (`Open Image`), and **exports** (`TXT`/`CSV`) [0.1.13].
+
+## [Requirements 1.9.3] - 2026-12-26
+
+### Added
+- **Axis Title Rotation (`Format → Horizontal Axis / Vertical Axis`):**
+  - Added a **Rotate** button (`Rotation: N°`) under `Axis title` to cycle each axis title clockwise by 90° (`0° → 90° → 180° → 270° → 0°`) around its text center [0.1.15].
+  - Updated Grid-mode selection and hitboxes to adapt dynamically to rotated text dimensions, preserved the rotation angle when clicking **Reset position**, and saved `rot` in the project JSON [0.1.15].
+- **Recent Projects Menu (`File → Open Recent`):**
+  - Added an **Open Recent** section in the `File` menu listing up to **10** recently opened or saved projects (`filename — date & time`, deduplicated) with one-click opening and a **Clear Recent** action [0.1.15].
+  - Persists `FileSystemFileHandle` references locally in browser `IndexedDB`, with permission prompts on browser restart and automatic cleanup for moved or deleted files [0.1.15].
+- **Persistent Dialog Directories:**
+  - Configured file pickers to remember the last used folder independently for **projects** (`Open Project`, `Save Project As`), **images** (`Open Image`), and **exports** (`TXT`/`CSV`) [0.1.15].
+
+### Changed
+- **Default Axis Title Orientation:** Both X and Y axis titles now default to horizontal (`0°`) instead of rotating the vertical axis title by default [0.1.15].
+
+## [Application [1.9.2] - 2026-12-26
+
+### Added
+- **Axis Title Rotation:** Added a **Rotate** button in `Format → Horizontal Axis / Vertical Axis → Axis title` that cycles the title orientation by 90° clockwise (`0° → 90° → 180° → 270° → 0°`) around its center [0.1.13].
+- **Persistent Title Orientation:** Title rotation angles (`rot`) are stored per axis in the project JSON file and preserved when clicking **Reset position** [0.1.13].
+- **Dynamic Hitbox & Selection Frame:** Updated the Grid-mode bounding box and mouse hit-testing for axis titles (`titleRect`) to dynamically adapt to actual text width and current rotation [0.1.13].
+
 ## [Application [1.9.0] - 2026-12-26
 
 ### Added
