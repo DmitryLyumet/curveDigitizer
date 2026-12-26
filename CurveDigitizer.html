@@ -12,15 +12,15 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.0.5';        // shown in Help > About; also written to the project file
+const APP_VERSION = '2.1.0';        // shown in Help > About; also written to the project file
 const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to the project file
 </script>
 
 <!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
-<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_RU.html</script>
+<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_v2.0.5_RU.html</script>
 
 <!-- >>>>> MARKER 2 of 4: HELP FILE NAME, ENGLISH. Opened by Help > User Guide > English. The file must lie in the same folder as this file. <<<<< -->
-<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_EN.html</script>
+<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_v2.0.5_EN.html</script>
 
 <!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer"). Line breaks are kept as typed. <<<<< -->
 <!--[PLACE THE DISCLAIMER TEXT HERE - replace this line]-->
@@ -232,6 +232,25 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
 .msup{display:inline-flex;align-items:flex-start}
 .msup>sup{font-size:70%;margin-left:1px;align-self:flex-start;display:inline-flex}
 .mtxt{display:inline-flex;align-items:center}
+.fitSection>.t.fitSectionHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  cursor:pointer;
+  user-select:none;
+}
+.fitSectionHead .fitToggle{
+  flex:none;
+  width:24px;
+  height:22px;
+  padding:0;
+  line-height:18px;
+  font-size:14px;
+}
+.fitSectionBody.fitCollapsed{
+  display:none;
+}
 </style>
 </head>
 <body>
@@ -289,7 +308,7 @@ const TOL = 1e-9;
 const IMG = {};            // imageId -> {img, dataUrl, format}
 let P = null;              // project
 let view = {zoom: 1, panX: 0, panY: 0};
-let mode = 'digitize';
+let mode = 'image';
 let undoStack = [], redoStack = [];
 let dirty = false, fileHandle = null, fileName = 'project.json';
 let seriesClipboard = null;
@@ -305,7 +324,7 @@ const WIDTHS_PT = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6];
 function nearestPt(px) { const pt = px / PT; return WIDTHS_PT.reduce((a, b) => Math.abs(b - pt) < Math.abs(a - pt) ? b : a); }
 function defAxis(min, max, major) {
   return {min, max, origin: 0, major, minorPct: 20, decMajor: 0, decMinor: 1,
-    showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false};
+    showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false, titleBg: '#ffffff', titleBgNone: false};
 }
 function defaultProject() {
   return {
@@ -319,13 +338,24 @@ function defaultProject() {
     frame: {l: 100, t: 70, r: 900, b: 630},
     plotFill: '#ffffff00',
     names: {x: 'X', y: 'Y', xr: "X'", yr: "Y'"},
-    titles: {show: true, font: 14, x: {dx: 0, dy: 62, rot: 0}, y: {dx: -78, dy: 0, rot: 0}},      // rot: 0 = horizontal; 90 / 180 / 270 = rotated clockwise (cyclic)
+    titles: {show: true, font: 14, x: {dx: 0, dy: 62, rot: 0}, y: {dx: -78, dy: 0, rot: 0}, 
+        plot: {text: 'Plot', show: true, font: 14, bg: '#ffffff', bgNone: false, rot: 0, dx: 0, dy: -18}
+    }, // rot: 0 = horizontal; 90 / 180 / 270 = rotated clockwise (cyclic)
     tableDec: {x: 2, y: 4},
     series: [], nextId: 1,
     renormCfg: {axis: 'x', step: 'minor', method: 'pchip', scope: 'active',
       ss: {p: 0.5, configured: false}, rbf: {lambda: 0, configured: false}},
     settings: {grabR: 6, undoDepth: 100, snap: false, noConfirm: false},
-    fitUi: {digits: 3, view: 'sym', win: null},        // win: {x, y, w, h} of the Formulize window (h = null: height by content); null = default placement
+//    fitUi: {digits: 3, view: 'sym', win: null},        // win: {x, y, w, h} of the Formulize window (h = null: height by content); null = default placement
+    fitUi: {digits: 3,view: 'sym',win: null,
+    sections: {
+        fragments: true,
+        boundaries: false,
+        parameters: false,
+        fitting: true,
+        residuals: false,
+        formula: false,
+        output: true }},
     ui: {leftW: 330, rightW: 320, serListH: 200, active: null, sort: {col: 'x', dir: 1}, rsortDir: 1, hideGridInImage: false, hideImageInGrid: false}
   };
 }
@@ -334,7 +364,7 @@ function newSeries(title) {
   const id = P.nextId++;
   const color = PALETTE[(P.series.length) % PALETTE.length];
   let n = P.series.length + 1; while (P.series.some(s => s.title === 'Series ' + n)) n++;
-  return {id, title: title || ('Series ' + n), color, lw: 1, ltype: 'solid', pd: 7, pcolor: color,
+  return {id, title: title || ('Series ' + n), color, lw: 1, ltype: 'solid', pd: 5, pcolor: color,
     lshow: true, rlw: 1, rltype: 'dash', rshow: true, rsame: true, rcolor: color, mlw: 1, mltype: 'dot', mshow: true, msame: true, mcolor: color,
     visible: true, locked: false, connAxis: 'x', points: [], renorm: null, model: null};
 }
@@ -634,24 +664,103 @@ function titleBoxes() {
   const fs = frameS(), T = P.titles;
   return {x: {x: (fs.l + fs.r) / 2 + T.x.dx, y: fs.b + T.x.dy}, y: {x: fs.l + T.y.dx, y: (fs.t + fs.b) / 2 + T.y.dy}};
 }
+function plotTitleBox() {
+  const fs = frameS();
+  const T = P.titles.plot || {};
+  return {
+    x: (fs.l + fs.r) / 2 + (T.dx || 0),
+    y: fs.t + (T.dy === undefined ? -18 : T.dy)
+  };
+}
 /* Axis titles (spec 7.9): the stored position is the CENTRE of the text, so rotating keeps the centre in place.
    rot: 0 = horizontal (default); each "Rotate" step adds 90° clockwise: 0 → 90 → 180 → 270 → 0. Stored in the project (P.titles.x / .y). */
 function normRot(v) { v = Math.round((+v || 0) / 90) * 90; return ((v % 360) + 360) % 360; }       // 0, 90, 180 or 270
 function titleRot(which) { const t = P.titles[which]; return normRot(t && t.rot); }
 function titleFont() { return 'bold ' + P.titles.font + 'px Arial'; }
-function titleRect(which) {        // hit/selection rectangle (screen px), follows the real text size and the rotation
-  const tb = titleBoxes()[which], text = which === 'x' ? P.names.x : P.names.y;
-  ctx.save(); ctx.font = titleFont(); const tw = ctx.measureText(String(text)).width; ctx.restore();
-  let w = Math.max(24, tw + 10), h = Math.max(20, P.titles.font * 1.25 + 6);
-  if (titleRot(which) % 180 === 90) [w, h] = [h, w];
-  return {cx: tb.x, cy: tb.y, w, h};
+function titleMetrics(which, text) {
+  const font = P.titles.font || 14;
+  ctx.save();
+  ctx.font = titleFont();
+  const w = Math.max(24, ctx.measureText(String(text)).width + 10);
+  const h = Math.max(20, font * 1.25 + 6);
+  ctx.restore();
+  return normRot(P.titles[which].rot) % 180 === 90
+    ? {w: h, h: w}
+    : {w, h};
 }
+function titleRect(which) {        // hit/selection rectangle (screen px), follows the real text size and the rotation
+  const tb = titleBoxes()[which];
+  const text = which === 'x' ? P.names.x : P.names.y;
+  const z = titleMetrics(which, text);
+  return {
+    cx: tb.x,
+    cy: tb.y,
+    w: z.w,
+    h: z.h
+  };
+}
+
 function drawTitleText(which, text) {
   const tb = titleBoxes()[which];
-  ctx.save(); ctx.font = titleFont(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.translate(tb.x, tb.y); ctx.rotate(titleRot(which) * Math.PI / 180);        // positive canvas angle = clockwise
-  ctx.fillText(text, 0, 0); ctx.restore();
+  const A = P.axes[which];
+  ctx.save();
+  ctx.font = titleFont();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.translate(tb.x, tb.y);
+  ctx.rotate(titleRot(which) * Math.PI / 180);
+  const w = ctx.measureText(String(text)).width + 10;
+  const h = Math.max(20, P.titles.font * 1.25 + 6);
+  if (!A.titleBgNone) {
+    ctx.fillStyle = A.titleBg || '#ffffff';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+  }
+  ctx.fillStyle = '#111';
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
 }
+function plotTitleMetrics() {
+  const T = P.titles?.plot || {};
+  const font = T.font || 14;
+  const text = String(T.text || 'Plot');
+
+  ctx.save();
+  ctx.font = 'bold ' + font + 'px Arial';
+  const w0 = Math.max(24, ctx.measureText(text).width + 10);
+  ctx.restore();
+
+  const h0 = Math.max(20, font * 1.25 + 6);
+  const r = normRot(T.rot);
+
+  return r % 180 === 90
+    ? {w: h0, h: w0}
+    : {w: w0, h: h0};
+}
+function drawPlotTitle() {
+  const T = P.titles.plot;
+  if (!T || T.show === false || gridHidden()) return;
+  const fs = frameS();
+  const x = (fs.l + fs.r) / 2 + (T.dx || 0);
+  const y = fs.t + (T.dy === undefined ? -18 : T.dy);
+  ctx.save();
+  ctx.font = 'bold ' + (T.font || 14) + 'px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.translate(x, y);
+  ctx.rotate(normRot(T.rot) * Math.PI / 180);
+  const text = String(T.text || 'Plot');
+  const m = plotTitleMetrics();
+  const w = m.w;
+  const h = m.h;
+  if (!T.bgNone) {
+    ctx.fillStyle = T.bg || '#ffffff';
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+  }
+  ctx.fillStyle = '#111';
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
 function gridHidden() { return mode === 'image' && P.ui.hideGridInImage; }
 function imageHidden() { return mode === 'grid' && P.ui.hideImageInGrid; }
 let drag = null;     // current drag state (interaction module)
@@ -663,7 +772,6 @@ function draw() {
   const t = P.imgT, o = c2s(0, 0), z = view.zoom;
   // white label margin + working area
   ctx.fillStyle = '#fff'; ctx.fillRect(o.x - MARGIN, o.y - MARGIN, t.W * z + 2 * MARGIN, t.H * z + 2 * MARGIN);
-  ctx.strokeStyle = '#c8c8c8'; ctx.setLineDash([]); ctx.lineWidth = 1; ctx.strokeRect(o.x - MARGIN + .5, o.y - MARGIN + .5, t.W * z + 2 * MARGIN, t.H * z + 2 * MARGIN);
   const ti = transformedImage();
   if (ti && !imageHidden()) {
     ctx.save();
@@ -674,7 +782,6 @@ function draw() {
     ctx.drawImage(ti, p.x, p.y, ti.width * z, ti.height * z);
     ctx.restore();
   }
-  ctx.strokeStyle = '#9a9a9a'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.strokeRect(o.x, o.y, t.W * z, t.H * z); ctx.setLineDash([]);
   if (!gridHidden() && P.plotFill) { const fs = frameS(); ctx.fillStyle = P.plotFill; ctx.fillRect(fs.l, fs.t, fs.r - fs.l, fs.b - fs.t); }
   if (!gridHidden()) drawGrid();
   drawSeries();
@@ -723,6 +830,7 @@ function drawGrid() {
   if (ay.showMinor) lab(ay, false, minorVals(ay), ay.decMinor, ay.fontMinor);
   if (ay.showMajor) lab(ay, false, majorVals(ay), ay.decMajor, ay.fontMajor);
   if (P.titles.show) { drawTitleText('x', P.names.x); drawTitleText('y', P.names.y); }
+  drawPlotTitle();
 }
 function seriesOffset(s) { return drag && drag.kind === 'series' && drag.sid === s.id ? drag.dv : {x: 0, y: 0}; }
 function ptVal(s, p) {
@@ -824,6 +932,19 @@ function drawGridOverlay() {
     for (const w of ['x', 'y']) { const r = titleRect(w); ctx.strokeRect(r.cx - r.w / 2, r.cy - r.h / 2, r.w, r.h); }
     ctx.setLineDash([]);
   }
+  if (P.titles.plot && P.titles.plot.show !== false && !gridHidden()) {
+    const p = plotTitleBox();
+    const m = plotTitleMetrics();
+    ctx.strokeStyle = '#0a8a3a';
+    ctx.setLineDash([2, 2]);
+    ctx.strokeRect(
+      p.x - m.w / 2,
+      p.y - m.h / 2,
+      m.w,
+      m.h
+    );
+    ctx.setLineDash([]);
+  }
 }
 /* ===================== Canvas interaction ===================== */
 let spaceDown = false, mouseS = {x: 0, y: 0}, lastPtClick = null;
@@ -918,6 +1039,16 @@ function hitTitle(s) {
   for (const w of ['x', 'y']) { const r = titleRect(w); if (Math.abs(s.x - r.cx) <= r.w / 2 && Math.abs(s.y - r.cy) <= r.h / 2) return w; }
   return null;
 }
+function hitPlotTitle(s) {
+  const T = P.titles.plot;
+  if (!T || T.show === false || gridHidden()) return false;
+
+  const p = plotTitleBox();
+  const m = plotTitleMetrics();
+
+  return Math.abs(s.x - p.x) <= m.w / 2 &&
+         Math.abs(s.y - p.y) <= m.h / 2;
+}
 function ensureActiveSeries() {
   let s = activeSeries();
   if (!s) { s = newSeries(); P.series.push(s); P.ui.active = s.id; }
@@ -983,6 +1114,17 @@ cv.addEventListener('mousedown', e => {
     return;
   }
   if (mode === 'grid') {
+  if (hitPlotTitle(s)) {
+    beginOp();
+    drag = {
+      kind: 'plotTitle',
+      sx: s.x,
+      sy: s.y,
+      dx0: P.titles.plot.dx || 0,
+      dy0: P.titles.plot.dy === undefined ? -18 : P.titles.plot.dy
+    };
+    return;
+  }
     const tt = hitTitle(s);
     if (tt) { beginOp(); drag = {kind: 'title', which: tt, sx: s.x, sy: s.y, o: {...P.titles[tt]}}; return; }
     const h = hitGridHandle(s) || (inFrame(s) ? 'move' : null);
@@ -1024,6 +1166,7 @@ window.addEventListener('mousemove', e => {
   if (k === 'series') { const v = s2v(s.x, s.y); drag.dv = {x: v.x - drag.v0.x, y: v.y - drag.v0.y}; updateStatus(s); render(); return; }
   if (k === 'click') { if (Math.hypot(s.x - drag.sx, s.y - drag.sy) > 3) drag.moved = true; return; }
   if (k === 'title') { const T = P.titles[drag.which]; T.dx = drag.o.dx + s.x - drag.sx; T.dy = drag.o.dy + s.y - drag.sy; render(); return; }
+  if (k === 'plotTitle') {P.titles.plot.dx = drag.dx0 + s.x - drag.sx;P.titles.plot.dy = drag.dy0 + s.y - drag.sy;render();return;}
   if (k === 'frame') {          // integer px steps (spec 7.3)
     const dx = Math.round((s.x - drag.sx) / view.zoom), dy = Math.round((s.y - drag.sy) / view.zoom), f = P.frame, o = drag.f0, h = drag.h;
     if (h === 'move') { f.l = o.l + dx; f.r = o.r + dx; f.t = o.t + dy; f.b = o.b + dy; }
@@ -1073,8 +1216,8 @@ window.addEventListener('mouseup', e => {
     else render();
     return;
   }
-  if (d.kind === 'click') { if (!d.moved && e.target === cv) { lastPtClick = null; addPointAt(s); } return; }
-  if (d.kind === 'title' || d.kind === 'frame' || d.kind === 'bound' || d.kind === 'imove') { endOp(); hover(s, e); return; }
+  if (d.kind === 'click') { if (!d.moved && e.target === cv && inFrame(s)) { lastPtClick = null; addPointAt(s); } return; }
+  if (d.kind === 'title' || d.kind === 'plotTitle' || d.kind === 'frame' || d.kind === 'bound' || d.kind === 'imove') { endOp(); hover(s, e); return; }
   if (d.kind === 'rotate') { fastPreview = false; endOp(); return; }
 });
 function hover(s, e) {
@@ -1082,6 +1225,7 @@ function hover(s, e) {
   if (fitWinOpen && mode === 'process' && hitBoundary(s)) { cv.style.cursor = mdl() && mdl().dir === 'xy' ? 'ns-resize' : 'ew-resize'; return; }
   if (mode === 'image') cv.style.cursor = !curImg() ? 'default' : hitCorner(s) ? ROT_CURSOR : inImage(s) ? 'move' : 'default';
   else if (mode === 'grid') {
+    const p = hitPlotTitle(s); if (p) { cv.style.cursor = 'move'; return; }
     const t = hitTitle(s); if (t) { cv.style.cursor = 'move'; return; }
     const h = hitGridHandle(s);
     const cur = {l: 'ew-resize', r: 'ew-resize', t: 'ns-resize', b: 'ns-resize', lt: 'nwse-resize', rb: 'nwse-resize', rt: 'nesw-resize', lb: 'nesw-resize'};
@@ -1096,7 +1240,34 @@ cv.addEventListener('wheel', e => {
   if (e.ctrlKey) { view.panY -= e.deltaY; render(); return; }
   zoomAt(d < 0 ? 1.15 : 1 / 1.15, s.x, s.y);
 }, {passive: false});
-cv.addEventListener('dblclick', e => e.preventDefault());
+
+cv.addEventListener('dblclick', e => {
+  e.preventDefault();
+
+  if (mode !== 'grid') return;
+
+  const s = evS(e);
+
+  if (hitPlotTitle(s)) {
+    closeCtx();
+    closeMenus();
+    selectFmt('Plot Area');
+    return;
+  }
+  const axisTitle = hitTitle(s);
+  if (axisTitle === 'x') {
+    closeCtx();
+    closeMenus();
+    selectFmt('Horizontal Axis');
+    return;
+  }
+
+  if (axisTitle === 'y') {
+    closeCtx();
+    closeMenus();
+    selectFmt('Vertical Axis');
+  }
+});
 
 /* ---------- keyboard ---------- */
 function typing() {
@@ -1114,6 +1285,11 @@ window.addEventListener('keydown', e => {
     }
   }
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (ctrl && e.shiftKey && k === 'a' && !typing()) {
+    e.preventDefault();
+    if (hasCellSelection()) clearAllSelection();
+    return;
+  }
   if (ctrl && !typing()) {
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
     if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); return; }
@@ -1281,7 +1457,24 @@ function selectPoint(id) {
   else selPts = new Set([id]);                       // e.g. out-of-range point: ring on the plot only
   render();
 }
-function clearSelection() { tsel = {rects: [], act: null}; selPts = new Set(); refreshTable(); render(); }
+function clearSelection() {
+  tsel = {rects: [], act: null};
+  selPts = new Set();
+  refreshTable();
+  buildMenus();
+  render();
+}
+function clearAllSelection() {
+  tsel = {rects: [], act: null};
+  selPts = new Set();
+  plotHighlights.clear();
+  refreshTable();
+  buildMenus();
+  render();
+}
+function hasCellSelection() {
+  return Array.isArray(tsel.rects) && tsel.rects.length > 0;
+}
 function refreshTable(scrollToSel) {
   const s = activeSeries(), w = $('#tblWrap');
   const want = scrollToSel ? [...selPts][0] : null;
@@ -1311,6 +1504,7 @@ function refreshTable(scrollToSel) {
     if (r >= 0) { tsel = {rects: [{r0: r, c0: 0, r1: r, c1: 1}], act: {r, c: 0}}; refreshTable(); const td = w.querySelector(`td[data-r="${r}"][data-c="0"]`); if (td) td.scrollIntoView({block: 'nearest'}); }
     else selPts = new Set([want]);
   }
+  if (typeof buildMenus === 'function') buildMenus();
 }
 function esc(t) { return String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]); }
 
@@ -1329,6 +1523,13 @@ TW.addEventListener('mousedown', e => {
     return;
   }
   const td = e.target.closest('td'); if (!td || e.button !== 0) return;
+  if (
+    td.dataset.c !== undefined &&
+    td.textContent.trim() !== '' &&
+    fmtCur !== 'Series'
+  ) {
+    selectFmt('Series');
+  }
   TW.focus();
   const r = +td.dataset.r;
   if (td.classList.contains('rh')) {
@@ -1355,9 +1556,23 @@ TW.addEventListener('mouseover', e => {
 });
 window.addEventListener('mouseup', () => { tdrag = null; });
 TW.addEventListener('click', e => {
+  if (e.button !== 0) return;
+
   const td = e.target.closest('td');
-  if (e.button !== 0 || !td || td.querySelector('input') || td.textContent.trim() || !plotHighlights.size) return;
-  plotHighlights.clear(); render();
+
+  if (!td) {
+    clearAllSelection();
+    return;
+  }
+
+  if (
+    !td.querySelector('input') &&
+    !td.textContent.trim() &&
+    plotHighlights.size
+  ) {
+    plotHighlights.clear();
+    render();
+  }
 });
 TW.addEventListener('dblclick', e => {
   const td = e.target.closest('td');
@@ -1446,10 +1661,20 @@ function paintSel() {
   TW.querySelectorAll('td[data-c]').forEach(td => {
     const r = +td.dataset.r, c = +td.dataset.c;
     td.classList.toggle('sel', cellSelected(r, c));
-    td.classList.toggle('act', !!(tsel.act && tsel.act.r === r && tsel.act.c === c));
+    td.classList.toggle(
+      'act',
+      !!(tsel.act && tsel.act.r === r && tsel.act.c === c)
+    );
   });
+
   selPts = new Set();
-  for (let r = 0; r < tRows.length; r++) if ([0, 1].some(c => cellSelected(r, c))) selPts.add(tRows[r].id);
+  for (let r = 0; r < tRows.length; r++) {
+    if ([0, 1].some(c => cellSelected(r, c))) {
+      selPts.add(tRows[r].id);
+    }
+  }
+
+  buildMenus();
   render();
 }
 function rowEditable(s, p) { return s && !s.locked && !(p && p.locked); }
@@ -1597,6 +1822,41 @@ let fmtCur = 'Horizontal Axis';
 function selectFmt(name) { fmtCur = name; buildFmt(); }
 function el(tag, props, ...kids) { const e = document.createElement(tag); if (props) Object.assign(e, props); kids.forEach(k => e.append(k)); return e; }
 function grp(title, ...rows) { return el('div', {className: 'fg'}, el('div', {className: 't', textContent: title}), ...rows); }
+function fitSection(key, title, ...content) {
+  const S = P.fitUi.sections;
+  const opened = S[key] !== false;
+  const box = el('div', {className: 'fg fitSection'});
+  const head = el('div', {className: 't fitSectionHead'});
+  const caption = el('span', {textContent: title});
+  const toggle = el('button', {
+    className: 'fitToggle',
+    type: 'button',
+    textContent: opened ? '▾' : '▸',
+    title: opened ? 'Collapse' : 'Expand'
+  });
+  const body = el('div', {
+    className: 'fitSectionBody' + (opened ? '' : ' fitCollapsed')
+  });
+  body.append(...content);
+  head.append(caption, toggle);
+  box.append(head, body);
+  const setState = open => {
+    body.classList.toggle('fitCollapsed', !open);
+    toggle.textContent = open ? '▾' : '▸';
+    toggle.title = open ? 'Collapse' : 'Expand';
+    P.fitUi.sections[key] = open;
+    setDirty();
+    scheduleResiduals();
+  };
+  head.onclick = () => {
+    setState(body.classList.contains('fitCollapsed'));
+  };
+  toggle.onclick = e => {
+    e.stopPropagation();
+    setState(body.classList.contains('fitCollapsed'));
+  };
+  return box;
+}
 function row(label, inp) { return el('div', {className: 'fr'}, el('label', {textContent: label}), inp); }
 // field factory: kind: 'axis'|'num'|'int'|'text'|'check'|'select'
 function fld(kind, get, set, opt = {}) {
@@ -1760,6 +2020,8 @@ function axisPane(k) {
       row('Font (px)', fld('int', () => P.titles.font, v => P.titles.font = v, {min: 6, max: 60})),
       row('Rotation: ' + normRot(P.titles[k].rot) + '°', el('button', {textContent: 'Rotate', title: 'Rotate the title 90° clockwise (0° → 90° → 180° → 270° → 0°)', onclick: () => commit(() => { P.titles[k].rot = (normRot(P.titles[k].rot) + 90) % 360; })})),
       row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { const r = normRot(P.titles[k].rot); P.titles[k] = k === 'x' ? {dx: 0, dy: 62, rot: r} : {dx: -78, dy: 0, rot: r}; })})),
+      row('Background color', colorField(() => A().titleBg || '#ffffff', v => A().titleBg = v, {dis: !!A().titleBgNone} )),
+      row('None', fld( 'check', () => !!A().titleBgNone, v => A().titleBgNone = v)),
       el('div', {className: 'small', textContent: 'Each press of "Rotate" turns the title by 90° clockwise (0° → 90° → 180° → 270° → 0°). Drag the title with the mouse in Grid mode. Its position (relative to the plot area) and rotation are saved in the project. "Reset position" keeps the rotation.'})),
     lineGroup('Axis line', () => P.grid[k === 'x' ? 'axisX' : 'axisY'])];
 }
@@ -1869,11 +2131,21 @@ function buildFmt() {
   else if (fmtCur === 'Grid') add(
     el('div', {className: 'fg'}, el('div', {className: 't', textContent: 'Major Grid'}), lineGroup('Vertical lines (X)', () => P.grid.majorX), lineGroup('Horizontal lines (Y)', () => P.grid.majorY)),
     el('div', {className: 'fg'}, el('div', {className: 't', textContent: 'Minor Grid'}), lineGroup('Vertical lines (X)', () => P.grid.minorX), lineGroup('Horizontal lines (Y)', () => P.grid.minorY)));
-  else if (fmtCur === 'Plot Area') add(grp('Plot area position (working-area px / %)',
-    el('div', {className: 'fr3 small'}, el('span'), el('span', {textContent: 'px (integer)'}), el('span', {textContent: '% (0.1)'})),
-    sideRow('Left', 'l', true), sideRow('Top', 't', false), sideRow('Right', 'r', true), sideRow('Bottom', 'b', false),
+  else if (fmtCur === 'Plot Area') add(
+    grp('Plot area position (working-area px / %)',
+    el('div', {className: 'fr3 small'}, el('span'), el('span', {textContent: 'px (integer)'}), el('span', {textContent: '% (0.1)'})), sideRow('Left', 'l', true), sideRow('Top', 't', false), sideRow('Right', 'r', true), sideRow('Bottom', 'b', false),
     el('div', {className: 'small', textContent: 'Grid mode: drag sides/corners or the whole frame (1 px steps); arrow keys move the selected handle by 1 px (Shift: 10 px). Axis values never change.'})),
-    grp('Fill', row('Color', colorField(() => P.plotFill, v => P.plotFill = v)), el('div', {className: 'small', textContent: 'Default: white, 100 % transparent.'})),
+    grp('Fill', row('Color', colorField(() => P.plotFill, v => P.plotFill = v)),
+    el('div', {className: 'small', textContent: 'Default: white, 100 % transparent.'})),
+    grp('Plot name',row('Text', fld('text',() => P.titles.plot.text,v => P.titles.plot.text = v.trim(),{allowEmpty: false})),
+                    row('Show', fld('check',() => P.titles.plot.show !== false, v => P.titles.plot.show = v )),
+                    row('Font size (px)', fld('int',() => P.titles.plot.font,v => P.titles.plot.font = v,{min: 6, max: 80})),
+    row('Background color', colorField(() => P.titles.plot.bg || '#ffffff', v => P.titles.plot.bg = v,{dis: !!P.titles.plot.bgNone})),
+    row('None', fld('check',() => !!P.titles.plot.bgNone,v => P.titles.plot.bgNone = v)),
+    row('Horizontal offset (px)', fld('num',() => P.titles.plot.dx === undefined ? 0 : P.titles.plot.dx,v => P.titles.plot.dx = v,{min: -2000, max: 2000})),
+    row('Vertical offset (px)', fld('num',() => P.titles.plot.dy === undefined ? -18 : P.titles.plot.dy,v => P.titles.plot.dy = v,{min: -2000, max: 2000})),
+    row('Rotation: ' + normRot(P.titles.plot.rot) + '°', el('button', { textContent: 'Rotate', title: 'Rotate 90° clockwise', onclick: () => commit(() => {P.titles.plot.rot =(normRot(P.titles.plot.rot) + 90) % 360;})})),
+    row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => {P.titles.plot.dx = 0; P.titles.plot.dy = -18;})}))),
     grp('Display', row('Hide image in Grid mode', viewCheck('hideImageInGrid'))));
   else if (fmtCur === 'Series') { add(seriesPane()); refreshSerList(); }
   else if (fmtCur === 'Image') {
@@ -2096,11 +2368,11 @@ function buildMenus() {
   const M = {
     File: [['New Project', 'Ctrl+N', newProject], ['Open Project…', 'Ctrl+O', openProject],
       'recent',
-      '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], '-',
+      '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], ['Close Project', '', closeProject], '-',
       ['Open Image…', '', () => pickImage(true)], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
       ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied — click the table and press Ctrl+V')), mode !== 'digitize'],
-      ['Delete', 'Del', tableDelete, mode !== 'digitize'], ['Select All', 'Ctrl+A', tableSelectAll]],
+      ['Delete', 'Del', tableDelete, mode !== 'digitize'], ['Select All', 'Ctrl+A', tableSelectAll],['Clear Selection', 'Ctrl+Shift+A', clearAllSelection, !hasCellSelection()]],
     View: [['Fit', 'F', fitCmd], ['Zoom In', '', () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2)], ['Zoom Out', '', () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2)], '-',
       [((P.imgT.transp || 0) < 100 ? 'Hide' : 'Show') + ' Image', '', () => commit(() => { P.imgT.transp = (P.imgT.transp || 0) < 100 ? 100 : 0; })],
       [(P.grid.majorX.show || P.grid.majorY.show ? 'Hide' : 'Show') + ' Grid', '', () => commit(() => { const v = !(P.grid.majorX.show || P.grid.majorY.show); for (const k of ['majorX', 'majorY', 'minorX', 'minorY']) P.grid[k].show = v; })], '-',
@@ -2175,6 +2447,54 @@ function modal(title, body, buttons) {
   bg.append(dlg); document.body.append(bg);
   bg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   return {close, dlg};
+}
+function closeProjectDialog() {
+  return new Promise(resolve => {
+    const bg = el('div', {className: 'modalBg'});
+    const dlg = el('div', {className: 'dlg'});
+    const body = el('div', {
+      className: 'bd',
+      textContent: 'The project has unsaved changes. Save the project before closing?'
+    });
+    const ft = el('div', {className: 'ft'});
+
+    const finish = action => {
+      bg.remove();
+      resolve(action);
+    };
+
+    ft.append(
+      el('button', {
+        textContent: 'Save',
+        onclick: () => finish('save')
+      }),
+      el('button', {
+        textContent: "Don't Save",
+        onclick: () => finish('discard')
+      }),
+      el('button', {
+        textContent: 'Cancel',
+        onclick: () => finish('cancel')
+      })
+    );
+    dlg.append(
+      el('div', {className: 'hd'}, el('span', {
+        textContent: 'Close Project'
+      })),
+      body,
+      ft
+    );
+    bg.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        finish('cancel');
+      }
+    });
+    bg.append(dlg);
+    document.body.append(bg);
+    dlg.tabIndex = -1;
+    dlg.focus();
+  });
 }
 function projectSettings() {
   const g = el('input', {type: 'text', value: String(P.settings.grabR)}), u = el('input', {type: 'text', value: String(P.settings.undoDepth)});
@@ -2280,6 +2600,18 @@ function projectToJSON() {
   o.version = APP_VERSION;
   return JSON.stringify(o);
 }
+function versionLess(a, b) {
+  const pa = String(a || '0').split('.').map(Number);
+  const pb = String(b || '0').split('.').map(Number);
+  const n = Math.max(pa.length, pb.length);
+
+  for (let i = 0; i < n; i++) {
+    const x = Number.isFinite(pa[i]) ? pa[i] : 0;
+    const y = Number.isFinite(pb[i]) ? pb[i] : 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
 async function projectFromText(txt, name) {
   let o; try { o = JSON.parse(txt); } catch (e) { alert('Not a valid project file (JSON).'); return; }
   if (!o || !o.axes || !o.imgT || !Array.isArray(o.series)) { alert('Not a Curve Digitizer project.'); return; }
@@ -2294,18 +2626,68 @@ async function projectFromText(txt, name) {
   for (const s of o.series) for (const p of s.points) { delete p.outOfRange; if (p.x === null) p.x = NaN; if (p.y === null) p.y = NaN; }
   if (!o.fitUi) o.fitUi = {digits: 3, view: 'sym', win: null};
   if (o.fitUi.win === undefined) o.fitUi.win = null;
+  if (o.fitUi.sections === undefined) {
+    o.fitUi.sections = {
+        fragments: true,
+        boundaries: false,
+        parameters: false,
+        fitting: true,
+        residuals: false,
+        formula: false,
+        output: true };}
   if (o.plotFill === undefined) o.plotFill = '#ffffff00';
+  if (!o.titles) o.titles = {...base.titles};
+  if (!o.titles.plot) o.titles.plot = {...base.titles.plot};
+  for (const k of ['x', 'y']) {
+    o.axes[k] = {
+      ...base.axes[k],
+      ...(o.axes[k] || {})
+    };
+    if (o.axes[k].titleBg === undefined) o.axes[k].titleBg = '#ffffff';
+    if (o.axes[k].titleBgNone === undefined) o.axes[k].titleBgNone = false;}
   for (const k of ['x', 'y']) { if (!o.titles[k]) o.titles[k] = {...base.titles[k]}; o.titles[k].rot = normRot(o.titles[k].rot); }   // axis-title rotation (0/90/180/270): explicit in the project
-  const old = !o.version || parseFloat(o.version) < 1.7;
-  const old18 = !o.version || parseFloat(o.version) < 1.8;
-  const old19 = !o.version || parseFloat(o.version) < 1.9;
+  const old = versionLess(o.version, '1.7');
+  const old18 = versionLess(o.version, '1.8');
+  const old19 = versionLess(o.version, '1.9');
+  const old206 = versionLess(o.version, '2.0.6');
   plotHighlights.clear();
   P = o;
   if (old) migrateTo17();
   if (old18) migrateTo18();
   if (old19) migrateTo19(); undoStack = []; redoStack = []; fileName = name || 'project.json'; clearDirty();
+  if (old206) migrateTo206(P);
+  P.version = APP_VERSION;
   if (fitWinOpen) closeFitWin();
-  imgCache.key = null; refreshAll(); fitView(); msg('Project opened: ' + fileName);
+  imgCache.key = null; refreshAll(); setMode('process'); fitView(); msg('Project opened: ' + fileName);
+}
+function migrateTo206(o) {
+  const base = defaultProject();
+  o.titles = o.titles || {};
+  o.titles.plot = {
+    ...base.titles.plot,
+    ...(o.titles.plot || {})
+  };
+  o.axes = o.axes || {};
+  for (const k of ['x', 'y']) {
+    o.axes[k] = {
+    ...defaultProject().axes[k],
+    ...(o.axes[k] || {})
+    };
+    if (o.axes[k].titleBg === undefined)
+      o.axes[k].titleBg = '#ffffff';
+    if (o.axes[k].titleBgNone === undefined)
+      o.axes[k].titleBgNone = false;
+  }
+  o.fitUi = o.fitUi || {};
+  o.fitUi.sections = {
+    ...base.fitUi.sections,
+    ...(o.fitUi.sections || {})
+  };
+  for (const s of o.series || []) {
+    // Меняем только отсутствующее значение.
+    // Пользовательский диаметр существующей серии сохраняется.
+    if (s.pd === undefined) s.pd = 5;
+  }
 }
 /* Projects of v1.8.x (spec 12.2): the flag "Non-negative" becomes explicit (on) in every model; nothing is recomputed —
    the constraint starts to act at the next fit */
@@ -2344,6 +2726,44 @@ function newProject() {
   P = defaultProject(); undoStack = []; redoStack = []; fileHandle = null; fileName = 'project.json'; clearDirty(); imgCache.key = null;
   refreshAll(); fitView(); msg('New project — open an image (File → Open Image… or drag & drop)');
   pickImage(false);
+}
+async function closeProject() {
+  if (!dirty) {
+    resetToStartupState();
+    return;
+  }
+
+  const action = await closeProjectDialog();
+
+  if (action === 'cancel') return;
+
+  if (action === 'save') {
+    const saved = await save();
+    if (!saved) return;
+  }
+
+  resetToStartupState();
+}
+function resetToStartupState() {
+  if (fitWinOpen) closeFitWin();
+
+  plotHighlights.clear();
+  P = defaultProject();
+
+  undoStack = [];
+  redoStack = [];
+  pendingSnap = null;
+
+  fileHandle = null;
+  fileName = 'project.json';
+  imgCache.key = null;
+  dirty = false;
+
+  refreshAll();
+  setMode('image');
+  fitView();
+  clearDirty();
+  msg('Project closed');
 }
 async function openProject() {
   if (!confirmDiscard()) return;
@@ -2440,7 +2860,7 @@ function download(name, txt, type) {
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 async function save() {
-  if (fileHandle) { try { await writeHandle(fileHandle, projectToJSON()); clearDirty(); msg('Saved: ' + fileName); return; } catch (e) { msg('Save failed: ' + e.message); } }
+  if (fileHandle) { try { await writeHandle(fileHandle, projectToJSON()); clearDirty(); msg('Saved: ' + fileName); return true; } catch (e) { msg('Save failed: ' + e.message); } }
   return saveAs();
 }
 async function saveAs() {
@@ -2448,11 +2868,11 @@ async function saveAs() {
   if (window.showSaveFilePicker) {
     try {
       const h = await callPicker('showSaveFilePicker', {id: DLG_ID.project, startIn: startFor('project'), suggestedName: fileName, types: [{description: 'Curve Digitizer project', accept: {'application/json': ['.json']}}]});
-      await writeHandle(h, txt); fileHandle = h; fileName = h.name; clearDirty(); msg('Saved: ' + fileName); recentAdd(h); return;
-    } catch (e) { if (e.name === 'AbortError') return; }
+      await writeHandle(h, txt); fileHandle = h; fileName = h.name; clearDirty(); msg('Saved: ' + fileName); recentAdd(h); return true;
+    } catch (e) { if (e.name === 'AbortError') return false; }
   }
-  const n = prompt('File name:', fileName); if (!n) return;
-  fileName = /\.json$/i.test(n) ? n : n + '.json'; download(fileName, txt, 'application/json'); clearDirty(); msg('Downloaded: ' + fileName);
+  const n = prompt('File name:', fileName); if (!n) return false;
+  fileName = /\.json$/i.test(n) ? n : n + '.json'; download(fileName, txt, 'application/json'); clearDirty(); msg('Downloaded: ' + fileName); return true;
 }
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -3575,6 +3995,18 @@ function refreshFitWin() {
   if (!s.model) { body.append(el('div', {textContent: 'This series has no model. '}), el('button', {textContent: 'Create model', onclick: () => commit(() => { activeSeries().model = createModel(activeSeries()); })})); return; }
   const m = s.model, cc = modelCompiled(m), dis = fitBusy, L = bLim(s, m);
   const d = fitData(s, m);
+  if (!P.fitUi) P.fitUi = {digits: 3, view: 'sym', win: null};
+  if (!P.fitUi.sections) {
+    P.fitUi.sections = {
+      fragments: true,
+      boundaries: false,
+      parameters: false,
+      fitting: true,
+      residuals: false,
+      formula: false,
+      output: true
+    };
+  }
   // ---- Model ----
   const src = el('select'); [['xy', 'Source points X/Y'], ['r', "Normalized X'/Y'"]].forEach(([v, t]) => src.append(el('option', {value: v, textContent: t}))); src.value = m.source;
   src.onchange = () => { if (src.value === 'r' && !s.renorm) { alert('This series has no normalized data.'); src.value = m.source; return; } mcommit((mm, ss) => { mm.source = src.value; clampBounds(mm, bLim(ss, mm)); }); };
@@ -3622,7 +4054,7 @@ function refreshFitWin() {
     const cell = el('td'); cell.append(ty); if (c.type === 'poly') cell.append(deg);
     ft.append(el('tr', {id: 'frRow' + k}, el('td', {}, rb), el('td', {textContent: k + 1}), cell, el('td', {}, fx), el('td', {}, ep), el('td', {}, me), el('td', {className: 'frMax'}), el('td', {className: 'frOut'}), el('td', {className: 'frSt'})));
   });
-  body.append(grp('Fragments (one smooth expression: Σ w_k(x)·f_k(x), Σ w_k = 1; default component: Linear)', ft,
+  body.append(fitSection('fragments','Fragments (one smooth expression: Σ w_k(x)·f_k(x), Σ w_k = 1; default component: Linear)', ft,
     el('div', {className: 'small', textContent: 'Custom formula: variable x, any parameter names, + − * / ^ ( ), functions exp ln log10 sqrt pow abs sin cos tanh max min ("," separates arguments); x0 = zero point. Decimal separator: point only.'})));
   // ---- Boundaries ----
   if (m.bounds.length) {
@@ -3639,7 +4071,7 @@ function refreshFitWin() {
       fc.onchange = () => mcommit(mm => { mm.bounds[i].fc = fc.checked; }); fd.onchange = () => mcommit(mm => { mm.bounds[i].fd = fd.checked; });
       bt.append(el('tr', {}, el('td', {textContent: 'c' + (i + 1) + ' / d' + (i + 1)}), el('td', {}, ci), el('td', {}, fc), el('td', {}, di), el('td', {}, fd)));
     });
-    body.append(grp('Boundaries (drag the orange lines on the plot; Shift+drag = transition width)', bt,
+    body.append(fitSection('boundaries','Boundaries (drag the orange lines on the plot; Shift+drag = transition width)', bt,
       el('div', {className: 'small', textContent: 'Limits: c ∈ [' + dd(L.cmin, 4) + ', ' + dd(L.cmax, 4) + '], d ≥ ' + dd(L.dmin, 4) + '.'})));
   }
   // ---- Parameters ----
@@ -3658,7 +4090,7 @@ function refreshFitWin() {
     const fr = el('input', {type: 'checkbox', checked: pr.frozen}); fr.onchange = () => mcommit(mm => { mm.params[n].frozen = fr.checked; });
     pt.append(el('tr', {}, el('td', {}, symHtml(n)), el('td', {}, vi), el('td', {}, sl), el('td', {}, lo), el('td', {}, hi), el('td', {}, fr)));
   }
-  body.append(grp('Parameters (manual tuning: the curve updates immediately)', pt));
+  body.append(fitSection('parameters','Parameters (manual tuning: the curve updates immediately)', pt));
   // ---- Fitting ----
   const ib = el('input', {type: 'checkbox', checked: fitInclBounds}); ib.onchange = () => { fitInclBounds = ib.checked; };
   const act = el('div', {style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center'},
@@ -3669,15 +4101,15 @@ function refreshFitWin() {
     el('button', {textContent: 'Check', disabled: dis, onclick: () => { mcommit((mm, ss) => { mm.hash = fitHash(ss, mm); }); const ev = fitEval(activeSeries(), mdl()); const ng0 = ev ? negScan(activeSeries(), mdl()) : null; fitRecs = ev && (!ev.ok || (ng0 && !ng0.ok)) ? recommend(activeSeries(), mdl(), ev) : []; setFitStatus(ev && ev.ok ? '✔ All points within tolerance.' : '✖ ' + (ev ? ev.nv : '?') + ' point(s) out of tolerance.'); refreshFitWin(); }}),
     el('button', {textContent: 'Reset model', disabled: dis, onclick: () => { if (ask('Re-create the model with default settings?')) commit(() => { const a = activeSeries(); a.model = createModel(a); fitRecs = []; }); }}),
     el('button', {textContent: 'Delete model', disabled: dis, onclick: () => { if (ask('Delete the model of this series?')) { commit(() => { activeSeries().model = null; }); closeFitWin(); } }}));
-  body.append(grp('Fitting (pointwise criterion |y_model(Xi) − Yi| ≤ ε_k for every point)', act, el('div', {id: 'fitStatus', style: 'margin-top:4px;font-weight:600', textContent: fitStatusTxt}), el('div', {id: 'negBox', style: 'margin-top:2px;font-weight:600;color:#c00'})));
+  body.append(fitSection('fitting','Fitting (pointwise criterion |y_model(Xi) − Yi| ≤ ε_k for every point)', act, el('div', {id: 'fitStatus', style: 'margin-top:4px;font-weight:600', textContent: fitStatusTxt}), el('div', {id: 'negBox', style: 'margin-top:2px;font-weight:600;color:#c00'})));
   body.append(el('div', {id: 'fitRecs'}));
   const rp = el('canvas', {id: 'resCv', width: 600, height: 120, style: 'display:block;width:100%;height:120px;border:1px solid #ddd'});
-  body.append(grp('Residuals Δ = model − data (bands: ±ε_k)', rp));
+  body.append(fitSection('residuals', 'Residuals Δ = model − data (bands: ±ε_k)', rp));
   // ---- Formula (math view) ----
   const vSym = el('button', {textContent: 'Symbols', className: P.fitUi.view === 'sym' ? 'on' : ''}), vVal = el('button', {textContent: 'Values', className: P.fitUi.view === 'val' ? 'on' : ''});
   vSym.onclick = () => { P.fitUi.view = 'sym'; setDirty(); refreshFitWin(); }; vVal.onclick = () => { P.fitUi.view = 'val'; setDirty(); refreshFitWin(); };
   const mb = el('div', {className: 'mbox', id: 'mathBox'});
-  body.append(grp('Formula', el('div', {style: 'display:flex;gap:4px;margin-bottom:4px'}, vSym, vVal), mb));
+  body.append(fitSection('formula','Formula', el('div', {style: 'display:flex;gap:4px;margin-bottom:4px'}, vSym, vVal), mb));
 
 
   // ---- Output ----
@@ -3729,7 +4161,7 @@ function refreshFitWin() {
   const valBox = el('div', {id: 'valBox'});
   const mapBox = el('div', {id: 'mapBox', className: 'small'});
   const pre = el('pre', {id: 'fitText', style: 'white-space:pre-wrap;font-size:11px;background:#f7f7f7;border:1px solid #ddd;padding:4px;max-height:120px;overflow:auto'});
-  body.append(grp('Output', out, valBox, mapBox, pre));
+  body.append(fitSection('output', 'Output', out, valBox, mapBox, pre));
 
   body.querySelectorAll('input,select,button').forEach(e => { if (fitBusy && !/Stop/.test(e.textContent)) e.disabled = true; });
   refreshFitResults();
@@ -3917,7 +4349,7 @@ new ResizeObserver(() => render()).observe($('#center'));
 const _refreshAll = refreshAll;
 refreshAll = function () { updateFitBad(); _refreshAll(); };
 P = defaultProject();
-refreshAll(); setMode('digitize'); fitView(); clearDirty();
+refreshAll(); setMode('image'); fitView(); clearDirty();
 msg('Open an image: File → Open Image…, or drag & drop BMP / JPEG / PNG onto the working area');
 recentLoad();                                           // File → Open Recent
 
