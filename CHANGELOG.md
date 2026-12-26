@@ -10,6 +10,41 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [2.0.0] - 2026-12-26
+
+### Added
+- **`Help` Menu (`2.1`, `2.8`):**
+  - Added a right-aligned **Help** menu at the end of the menu bar (`buildHelpItem`) containing **User Guide** (with a left-opening hover flyout listing *Русский* and *English* help files opened in a new tab via `openHelp`) and **About** (`aboutDialog`) [0.1.15].
+- **`About Curve Digitizer` Modal Dialog (`2.8`):**
+  - Added a modal **About** dialog displaying the application version (`APP_VERSION = '2.0'`), disclaimer, and full license text in three visually distinct blocks (`.abBlock.ver`, `.disc`, `.lic`) with shared scrolling and a bottom **Close** button [0.1.15].
+- **Embedded Plain-Text Release Markers (`0.2`, `2.8`):**
+  - Added four `<script type="text/plain">` blocks at the top of the HTML file (`HELP_FILE_NAME_RUSSIAN`, `HELP_FILE_NAME_ENGLISH`, `DISCLAIMER_TEXT`, `LICENSE_TEXT`) read via `markerText()` so help filenames, disclaimer, and license text can be filled in directly without escaping [0.1.15].
+
+### Changed
+- **Application & Project Version `2.0` (`12.1`):**
+  - Bumped `APP_VERSION` to `'2.0'` (written to `defaultProject()` and `projectToJSON()`) while preserving full backward compatibility with older project files [0.1.15].
+
+## [Requirements 2.0.0] - 2026-12-26
+
+### Added
+- **`Help` Menu & Toolbar Button (`2.1`, `2.5`, `2.8`):**
+  - Added a **Help** menu immediately after **Tools** in the menu bar (`User Guide ▸` opening right-aligned language choices: *Русский*, *English* in a new browser tab, plus **About**) [0.1.19].
+  - Added a matching **Help** button (`26 px` height) pinned to the right edge of the toolbar with a left-opening `◂ User Guide` submenu, plus a `HELP_TOPIC_BY_MODE` hook for future mode-specific help [0.1.19].
+- **`About Curve Digitizer` Dialog (`2.8`):**
+  - Added a modal **About** dialog displaying the application version (`APP_VERSION`), disclaimer, and full license text in three distinct sections with shared scrolling and a bottom **Close** button [0.1.19].
+- **Embedded Plain-Text Markers (`0.2`, `2.8`):**
+  - Added four `<script type="text/plain">` markers at the top of the HTML file (`HELP_FILE_NAME_RUSSIAN`, `HELP_FILE_NAME_ENGLISH`, `DISCLAIMER_TEXT`, `LICENSE_TEXT`) so help filenames, disclaimer, and license text can be edited directly without escaping [0.1.19].
+- **Bulk Series Visibility Toggle (`Select all` / `Deselect`, `8.6`):**
+  - Added a **Select all** / **Deselect** button to the left of **Add** in `Format → Series` to show or hide all series in a single Undo step [0.1.19].
+
+### Changed
+- **Responsive Toolbar & Layout (`2.5`):**
+  - Toolbar inter-block gaps now compress dynamically down to `12 px` on narrow viewports so the right-pinned **Help** button stays visible, and long status bar messages no longer widen the page layout [0.1.19].
+- **Grid Mode Format Pane Default (`2.3`):**
+  - Switching to `Grid` mode (`G`) now automatically selects **Grid** in the right-hand Format Pane instead of **Plot Area** [0.1.19].
+- **Project Schema `v2.0` (`12.1`):**
+  - Updated application and project JSON version to `2.0` while preserving seamless backward compatibility with older project files [0.1.19].
+
 ## [Application [1.9.9] - 2026-12-26
 
 ### Added
