@@ -10,6 +10,20 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.5] - 2026-12-26
+
+### Changed
+- **Hover-Activated `File → Open Recent ▸` Flyout Submenu:**
+  - Updated the `Open Recent ▸` flyout submenu to open and close automatically on **mouse hover** (`RECENT_OPEN_DELAY = 120 ms` to prevent flicker when passing over the item, and `RECENT_CLOSE_DELAY = 250 ms` to keep the submenu open during diagonal cursor movement) [0.1.19].
+  - Clicking **Open Recent ▸** now opens the flyout immediately without toggling it closed on a second click, ensuring reliable operation on touch screens [0.1.19].
+
+## [Requirements 1.9.5] - 2026-12-26
+
+### Changed
+- **Hover-Activated `File → Open Recent ▸` Flyout Submenu:**
+  - Updated the `Open Recent ▸` flyout submenu to open and close automatically on **mouse hover** (~0.1 s open delay to prevent flicker, ~0.25 s close delay to allow diagonal cursor movement) [0.1.19].
+  - Clicking **Open Recent ▸** now opens the flyout immediately without toggling it closed on a second click, ensuring reliable operation on touch screens [0.1.19].
+
 ## [Application [1.9.4] - 2026-12-26
 
 ### Changed

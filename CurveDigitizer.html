@@ -1786,9 +1786,12 @@ $('#fmtSel').addEventListener('change', e => selectFmt(e.target.value));
 
 /* ===================== Menus & status ===================== */
 /* File → Open Recent is a fixed-size item with a flyout to the right (spec 2.1, 12.2.2): the width of the File menu
-   does not depend on the stored list. The flyout opens/closes by clicking "Open Recent"; clicking anywhere else in the menu collapses it. */
-let recentFlyOpen = false;
+   does not depend on the stored list. The flyout opens when the pointer rests on "Open Recent" (a click opens it at once, for touch screens)
+   and collapses when the pointer leaves the item and the flyout, or when anything else in the menu is clicked. */
+let recentFlyOpen = false, recentOpenTimer = null, recentCloseTimer = null;
+const RECENT_OPEN_DELAY = 120, RECENT_CLOSE_DELAY = 250;       // ms: opens on hover (short delay: no flicker while the pointer just passes by); closes shortly after the pointer leaves
 function collapseRecent() {
+  clearTimeout(recentOpenTimer); clearTimeout(recentCloseTimer);
   recentFlyOpen = false;
   document.querySelectorAll('.fly.show').forEach(f => f.classList.remove('show'));
   document.querySelectorAll('.mi.rc.open').forEach(x => { x.classList.remove('open'); });
@@ -1819,7 +1822,17 @@ function buildRecentItem() {
       else { const left = roomL > roomR; const room = Math.max(120, left ? roomL : roomR); fly.style.maxWidth = room + 'px'; fly.style.minWidth = Math.min(280, room) + 'px'; if (left) { fly.style.left = 'auto'; fly.style.right = '100%'; } }
     }
   };
-  item.onclick = ev => { ev.stopPropagation(); setOpen(!fly.classList.contains('show')); };      // click again → collapse
+  /* hover: open after a short delay, close shortly after the pointer has left BOTH the item and the flyout
+     (the flyout is a child of the wrapper and touches the menu edge, so moving from the item into the flyout never closes it) */
+  wrap.addEventListener('mouseenter', () => {
+    clearTimeout(recentCloseTimer);
+    if (!fly.classList.contains('show')) { clearTimeout(recentOpenTimer); recentOpenTimer = setTimeout(() => setOpen(true), RECENT_OPEN_DELAY); }
+  });
+  wrap.addEventListener('mouseleave', () => {
+    clearTimeout(recentOpenTimer); clearTimeout(recentCloseTimer);
+    recentCloseTimer = setTimeout(() => setOpen(false), RECENT_CLOSE_DELAY);
+  });
+  item.onclick = ev => { ev.stopPropagation(); clearTimeout(recentCloseTimer); clearTimeout(recentOpenTimer); setOpen(true); };   // click opens at once (touch); it does not toggle
   fly.onclick = ev => ev.stopPropagation();
   wrap.append(item, fly);
   return wrap;               // a rebuilt menu always starts collapsed
