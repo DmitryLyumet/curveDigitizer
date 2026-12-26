@@ -11,6 +11,10 @@
   ===  Replace only the text between the tags; keep the tags themselves.                        ===
   ================================================================================================
 -->
+<script>
+const APP_VERSION = '2.0.3';        // shown in Help > About; also written to the project file
+const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to the project file
+</script>
 
 <!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
 <script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_RU.html</script>
@@ -19,13 +23,13 @@
 <script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_EN.html</script>
 
 <!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer"). Line breaks are kept as typed. <<<<< -->
+<!--[PLACE THE DISCLAIMER TEXT HERE - replace this line]-->
 <script type="text/plain" id="DISCLAIMER_TEXT">
-[PLACE THE DISCLAIMER TEXT HERE - replace this line]
 </script>
 
 <!-- >>>>> MARKER 4 of 4: LICENSE TEXT (the full text of the LICENSE file). Shown in the About dialog (block "License"). Line breaks are kept as typed. <<<<< -->
+<!--[PLACE THE LICENSE TEXT HERE - replace this line]-->
 <script type="text/plain" id="LICENSE_TEXT">
-[PLACE THE LICENSE TEXT HERE - replace this line]
 </script>
 <!-- ===================== end of the places to fill in ===================== -->
 
@@ -52,7 +56,7 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .fly.show{display:block}
 .fly .nm{flex:1 1 auto;min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .sep{border-top:1px solid #ddd;margin:3px 0}
-/* Help is the LAST menu of the menu bar (right after Tools); the toolbar Help BUTTON (.menu.right.helpbtn) sits at the right edge; the User Guide flyout opens to the LEFT in both */
+/* Help is the LAST menu of the menu bar (right after Tools): its User Guide flyout opens to the RIGHT. The toolbar Help BUTTON (.menu.right.helpbtn) sits at the right edge: its flyout opens to the LEFT */
 .menu.right{margin-left:auto}
 .menu.helpbtn{padding:0;background:transparent!important;cursor:default}
 .menu.helpbtn .dd{top:calc(100% + 2px)}
@@ -73,6 +77,15 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .abBlock.disc .abText{background:#fffdf6}
 .abBlock.lic .abText{font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:12px;background:#fafbfd}
 .abName{font-size:20px;font-weight:600;color:#1f3a63}
+/* formatted (HTML) text inside About */
+.abText.rich{white-space:normal}
+.abText.rich p{margin:0 0 8px}
+.abText.rich p:last-child{margin-bottom:0}
+.abText.rich ul,.abText.rich ol{margin:0 0 8px;padding-left:22px}
+.abText.rich li{margin:2px 0}
+.abText.rich a[href]{color:#1a5fb4;text-decoration:underline}
+.abText.rich a[href]:hover{color:#0b3d8a}
+.abText.rich a[href]:focus{outline:2px solid #4a7fc8;outline-offset:1px}
 .abFoot{flex:none;display:flex;justify-content:flex-end;padding:2px 0 2px}
 .abFoot button{min-width:96px}
 #toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc;min-width:0}
@@ -255,7 +268,6 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
 /* ===================== Core state & utilities ===================== */
 const $ = s => document.querySelector(s);
 const TOL = 1e-9;
-const APP_VERSION = '2.0';          // shown in Help > About; also written to the project file
 const IMG = {};            // imageId -> {img, dataUrl, format}
 let P = null;              // project
 let view = {zoom: 1, panX: 0, panY: 0};
@@ -1906,7 +1918,30 @@ function buildRecentItem() {
   wrap.append(item, fly);
   return wrap;               // a rebuilt menu always starts collapsed
 }
-/* ===== Help menu (spec 2.8) =====
+/* Formatted text: only these tags are kept, everything else is removed (its text stays; <script> and <style> are removed completely) */
+const RICH_TAGS = {B: 1, STRONG: 1, I: 1, EM: 1, P: 1, BR: 1, UL: 1, OL: 1, LI: 1, A: 1};
+function richCopy(src, dst) {
+  for (const n of [...src.childNodes]) {
+    if (n.nodeType === 3) { dst.append(document.createTextNode(n.nodeValue)); continue; }
+    if (n.nodeType !== 1) continue;
+    const tag = n.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE') continue;
+    if (!RICH_TAGS[tag]) { richCopy(n, dst); continue; }
+    const e = document.createElement(tag.toLowerCase());          // a new element: no attributes are copied (onclick, style ...)
+    if (tag === 'A') {
+      const h = (n.getAttribute('href') || '').trim();
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(h) || /^(https?:|mailto:)/i.test(h)) { e.setAttribute('href', h); e.target = '_blank'; e.rel = 'noopener noreferrer'; }
+    }
+    richCopy(n, e); dst.append(e);
+  }
+}
+function richText(id) {
+  const box = el('div', {className: 'abText rich'});
+  const doc = new DOMParser().parseFromString('<body>' + markerText(id) + '</body>', 'text/html');   // the parser never runs scripts
+  richCopy(doc.body, box);
+  if (!box.textContent.trim()) box.textContent = '(empty)';
+  return box;
+}/* ===== Help menu (spec 2.8) =====
    The texts and file names live in the four <script type="text/plain"> markers at the top of this file. */
 function markerText(id) { const e = document.getElementById(id); return e ? e.textContent.replace(/^\s*\n/, '').replace(/\s+$/, '') : ''; }
 /* one entry per help language: label in the menu + the marker with the file name. A new language = one more marker at the top + one line here. */
@@ -1919,10 +1954,15 @@ function openHelp(lang) {
   if (!w) msg('The browser blocked the help window — allow pop-ups for this page, or open "' + name + '" from the application folder');
   else msg('Help: ' + name + ' (the file must lie in the same folder as the application)');
 }
-function buildHelpItem() {         // "User Guide": arrow to the LEFT, the language list opens to the left
+/* "User Guide" item. dir = 'right': arrow ▸ at the right end, the language list opens to the right (Help MENU in the menu bar, there is room on the right);
+   dir = 'left': arrow ◂ at the left end, the list opens to the left (Help BUTTON at the right edge of the toolbar). The list flips to the other side only if the window has no room. */
+function buildHelpItem(dir) {
+  const toLeft = dir === 'left';
   const wrap = el('div', {className: 'rcw'});
-  const item = el('div', {className: 'mi rc rcl', title: 'Open the user guide'}, el('span', {className: 'arr', textContent: '◂'}), el('span', {textContent: 'User Guide'}));
-  const fly = el('div', {className: 'fly toleft', style: 'min-width:150px'});
+  const item = el('div', {className: 'mi rc' + (toLeft ? ' rcl' : ''), title: 'Open the user guide'},
+    ...(toLeft ? [el('span', {className: 'arr', textContent: '◂'}), el('span', {textContent: 'User Guide'})]
+               : [el('span', {textContent: 'User Guide'}), el('span', {className: 'arr', textContent: '▸'})]));
+  const fly = el('div', {className: 'fly' + (toLeft ? ' toleft' : ''), style: 'min-width:150px'});
   for (const lang of HELP_LANGS) {
     const d = el('div', {className: 'mi', title: markerText(lang.marker).trim() || '(file name not set)'}, el('span', {textContent: lang.label}));
     d.onclick = ev => { ev.stopPropagation(); closeMenus(); openHelp(lang); };
@@ -1930,9 +1970,11 @@ function buildHelpItem() {         // "User Guide": arrow to the LEFT, the langu
   }
   const setOpen = on => {
     fly.classList.toggle('show', on); item.classList.toggle('open', on);
-    if (on) {                                   // opens to the left; flips to the right only if the window has no room on the left
-      fly.style.left = 'auto'; fly.style.right = '100%';
-      if (fly.getBoundingClientRect().left < 4) { fly.style.left = '100%'; fly.style.right = 'auto'; }
+    if (on) {                                   // preferred side first; flips to the other side only if the window has no room
+      const side = toLeft ? 'left' : 'right';
+      fly.style.left = side === 'left' ? 'auto' : '100%'; fly.style.right = side === 'left' ? '100%' : 'auto';
+      const r = fly.getBoundingClientRect();
+      if (side === 'left' ? r.left < 4 : r.right > innerWidth - 4) { fly.style.left = side === 'left' ? '100%' : 'auto'; fly.style.right = side === 'left' ? 'auto' : '100%'; }
     }
   };
   wrap.addEventListener('mouseenter', () => {
@@ -1953,21 +1995,22 @@ function buildHelpItem() {         // "User Guide": arrow to the LEFT, the langu
 function aboutDialog() {
   closeMenus();
   const bg = el('div', {className: 'modalBg'}), dlg = el('div', {className: 'dlg about'});
-  const hd = el('div', {className: 'hd', style: 'cursor:default'}, el('span', {textContent: 'About Curve Digitizer'}));
+  const hd = el('div', {className: 'hd', style: 'cursor:default'}, el('span', {textContent: 'About ' + APP_NAME}));
   const bd = el('div', {className: 'bd', tabIndex: 0});
   const block = (cls, title, content) => el('div', {className: 'abBlock ' + cls}, el('div', {className: 'abHead', textContent: title}), content);
   const text = id => el('div', {className: 'abText', textContent: markerText(id) || '(empty)'});
   bd.append(
-    block('ver', 'Version', el('div', {className: 'abText'}, el('div', {className: 'abName', textContent: 'Curve Digitizer'}), el('div', {textContent: 'Version ' + APP_VERSION}))),
-    block('disc', 'Disclaimer', text('DISCLAIMER_TEXT')),
+    block('ver', 'Version', el('div', {className: 'abText'}, el('div', {className: 'abName', textContent: APP_NAME}), el('div', {textContent: 'Version ' + APP_VERSION}))),
+    //block('disc', 'Disclaimer', text('DISCLAIMER_TEXT')),
+    block('disc', 'Disclaimer', richText('DISCLAIMER_TEXT')),
     block('lic', 'License', text('LICENSE_TEXT')),
     el('div', {className: 'abFoot'}, el('button', {textContent: 'Close', onclick: () => bg.remove()})));
   dlg.append(hd, bd); bg.append(dlg); document.body.append(bg);
   bg.addEventListener('keydown', e => e.stopPropagation());      // application hot keys (I, G, D, P, F, Ctrl+Z …) do not act behind the dialog; arrows / PageDown still scroll
   bd.focus();
 }
-function fillHelpDropdown(dd) {                  // the content of the Help drop-down (used by the Help menu and by the toolbar Help button)
-  dd.append(buildHelpItem(), el('div', {className: 'sep'}));
+function fillHelpDropdown(dd, dir) {             // the content of the Help drop-down (used by the Help menu: dir 'right', and by the toolbar Help button: dir 'left')
+  dd.append(buildHelpItem(dir), el('div', {className: 'sep'}));
   const a = el('div', {className: 'mi'}, el('span', {textContent: 'About'}), el('span', {className: 'k'}));
   a.onclick = ev => { ev.stopPropagation(); closeMenus(); aboutDialog(); };
   dd.append(a);
@@ -1984,7 +2027,7 @@ function onHelpButton() {
 function buildHelpButton() {                     // (re)builds the drop-down of the toolbar button together with the other menus
   const w = $('#helpBtnWrap'); if (!w) return;
   w.querySelectorAll('.dd').forEach(x => x.remove());
-  const dd = el('div', {className: 'dd'}); fillHelpDropdown(dd); w.append(dd);
+  const dd = el('div', {className: 'dd'}); fillHelpDropdown(dd, 'left'); w.append(dd);
   $('#bHelp').onclick = ev => { ev.stopPropagation(); onHelpButton(); };
   w.onmouseenter = () => { if (document.querySelector('.menu.open') && !w.classList.contains('open')) { closeMenus(); w.classList.add('open'); } };
 }
@@ -2019,7 +2062,7 @@ function buildMenus() {
     for (const it of M[name]) {
       if (it === '-') { dd.append(el('div', {className: 'sep'})); continue; }
       if (it === 'recent') { dd.append(buildRecentItem()); continue; }
-      if (it === 'userguide') { dd.append(buildHelpItem()); continue; }
+      if (it === 'userguide') { dd.append(buildHelpItem('right')); continue; }       // Help MENU: arrow and list to the right
       const sub = it[0].startsWith('sub:'), hdr = it[0].startsWith('hdr:');
       const d = el('div', {className: 'mi' + (it[3] ? ' dis' : '') + (sub ? ' sub' : '') + (hdr ? ' hdr' : '')}, el('span', {textContent: sub || hdr ? it[0].slice(4) : it[0]}), el('span', {className: 'k', textContent: it[1]}));
       if (sub && it[0].length > 44) d.firstChild.style.cssText = 'max-width:300px;overflow:hidden;text-overflow:ellipsis';

@@ -10,6 +10,15 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [2.0.3] - 2026-12-26
+
+### Added
+- **Formatted Disclaimer in `About` Dialog:** Added sanitized rich-text HTML rendering (`richText`) for the `DISCLAIMER_TEXT` block in `Help → About` (supporting bold, italics, paragraphs, lists, and safe external links) [0.1.19].
+
+### Changed
+- **Right-Opening `User Guide ▸` Submenu in Menu Bar:** Updated `Help → User Guide ▸` in the top menu bar to open its language list to the **right** (`buildHelpItem('right')`), while keeping the right-pinned toolbar `Help` button flyout opening to the **left** [0.1.19].
+- **Centralized Release Metadata Block:** Moved `APP_VERSION` (`2.0.3`) and `APP_NAME` into the top release configuration block and moved placeholder hints outside the `DISCLAIMER_TEXT` and `LICENSE_TEXT` tags [0.1.19].
+
 ## [Application [2.0.2] - 2026-12-26
 
 ### Changed
