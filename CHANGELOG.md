@@ -10,6 +10,26 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.1.1] - 2026-12-26
+
+### Changed
+- **Default `Plot name` Title (`7.12`):** Changed the default `Plot name` text from `Plot` to **`Chart`** [0.1.19, 0.1.20].
+- **Release Header & Help Filenames (`2.8`):** Updated `APP_VERSION` to `2.1.1`, set default help file markers to `CurveDigitizer_Help_RU.html` and `CurveDigitizer_Help_EN.html`, and expanded top-of-file marker/constant documentation [0.1.19, 0.1.20].
+
+### Fixed
+- **Table Row-Number Double-Click (`10.1`):** Double-clicking the row-number column (`#`) no longer toggles plot point highlights (avoiding ambiguity when source and normalized rows refer to different points), while single-clicking continues to select the entire row [0.1.19, 0.1.20].
+- **Hotkeys Behind `Close Project` Dialog (`12.2`):** Blocked all background application keyboard shortcuts while the **Close Project** modal is open so only dialog navigation keys (`Tab`, `Enter`, `Space`, `Esc`) are active [0.1.19, 0.1.20].
+
+## Requirements [2.1.1] - 2026-12-26
+
+### Changed
+- **Default `Plot name` Title (`7.12`):** Changed the default `Plot name` text from `Plot` to **`Chart`** [0.1.19].
+
+### Fixed
+- **Table Row-Number Double-Click (`10.1`):** Double-clicking the row-number column (`#`) no longer toggles plot point highlights (avoiding ambiguity when source and normalized rows refer to different points), while single-clicking continues to select the entire row [0.1.19].
+- **Hotkeys Behind `Close Project` Dialog (`12.2`):** Blocked all background application shortcuts while the **Close Project** confirmation modal is open so only dialog navigation keys (`Tab`, `Enter`, `Space`, `Esc`) are active [0.1.19].
+- **Release Header Comments (`2.8`):** Aligned comments at the top of the standalone HTML file with current marker and constant behavior [0.1.19].
+
 ## Application [2.1.0] - 2026-12-26
 
 ### Added

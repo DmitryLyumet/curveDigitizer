@@ -5,24 +5,27 @@
 <title>Curve Digitizer</title>
 <!--
   ================================================================================================
-  ===  PLACES TO FILL IN BEFORE RELEASE  (Help menu and About dialog).  Plain text only, no code. ===
+  ===  PLACES TO FILL IN BEFORE RELEASE  (Help menu and About dialog).  Text only, no code.       ===
   ===  There are FOUR markers, each one is a block between an opening and a closing tag:        ===
   ===     1. HELP_FILE_NAME_RUSSIAN   2. HELP_FILE_NAME_ENGLISH   3. DISCLAIMER_TEXT   4. LICENSE_TEXT ===
   ===  Replace only the text between the tags; keep the tags themselves.                        ===
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.1.0';        // shown in Help > About; also written to the project file
-const APP_NAME = 'Curve Digitizer'; // shown in Help > About; also written to the project file
+const APP_VERSION = '2.1.1';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_NAME = 'Curve Digitizer'; // application name: shown in Help > About (dialog title and block Version); NOT written to the project file
 </script>
 
 <!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
-<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_v2.0.5_RU.html</script>
+<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_RU.html</script>
 
 <!-- >>>>> MARKER 2 of 4: HELP FILE NAME, ENGLISH. Opened by Help > User Guide > English. The file must lie in the same folder as this file. <<<<< -->
-<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_v2.0.5_EN.html</script>
+<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_EN.html</script>
 
-<!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer"). Line breaks are kept as typed. <<<<< -->
+<!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer") as FORMATTED text (simple HTML).
+     Allowed tags: <b> <strong> <i> <em> <p> <br> <ul> <ol> <li> <a href="...">. All other tags are removed (their text stays; <script> and <style> are removed completely).
+     Links: http:, https:, mailto: or a relative file name. A typed line break is NOT shown - use <br> for a new line or <p>...</p> for a paragraph.
+     Write characters < > & as &lt; &gt; &amp;. NEVER write a closing script tag inside this block. <<<<< -->
 <!--[PLACE THE DISCLAIMER TEXT HERE - replace this line]-->
 <script type="text/plain" id="DISCLAIMER_TEXT">
 <p>Developed by Dimitry S.Lyumet with AI assistance.</p>
@@ -36,7 +39,8 @@ You use this application and any outputs it generates at your own risk.<br>
 The author is not liable for any damages, data loss, errors, or consequences arising from the use of this software.<br>
 </script>
 
-<!-- >>>>> MARKER 4 of 4: LICENSE TEXT (the full text of the LICENSE file). Shown in the About dialog (block "License"). Line breaks are kept as typed. <<<<< -->
+<!-- >>>>> MARKER 4 of 4: LICENSE TEXT (the full text of the LICENSE file). Shown in the About dialog (block "License") as PLAIN text:
+     line breaks are kept as typed, HTML tags are NOT interpreted (shown literally). NEVER write a closing script tag inside this block. <<<<< -->
 <!--[PLACE THE LICENSE TEXT HERE - replace this line]-->
 <script type="text/plain" id="LICENSE_TEXT">
 MIT License
@@ -339,7 +343,7 @@ function defaultProject() {
     plotFill: '#ffffff00',
     names: {x: 'X', y: 'Y', xr: "X'", yr: "Y'"},
     titles: {show: true, font: 14, x: {dx: 0, dy: 62, rot: 0}, y: {dx: -78, dy: 0, rot: 0}, 
-        plot: {text: 'Plot', show: true, font: 14, bg: '#ffffff', bgNone: false, rot: 0, dx: 0, dy: -18}
+        plot: {text: 'Chart', show: true, font: 14, bg: '#ffffff', bgNone: false, rot: 0, dx: 0, dy: -18}
     }, // rot: 0 = horizontal; 90 / 180 / 270 = rotated clockwise (cyclic)
     tableDec: {x: 2, y: 4},
     series: [], nextId: 1,
@@ -722,7 +726,7 @@ function drawTitleText(which, text) {
 function plotTitleMetrics() {
   const T = P.titles?.plot || {};
   const font = T.font || 14;
-  const text = String(T.text || 'Plot');
+  const text = String(T.text || 'Chart');
 
   ctx.save();
   ctx.font = 'bold ' + font + 'px Arial';
@@ -748,7 +752,7 @@ function drawPlotTitle() {
   ctx.textBaseline = 'middle';
   ctx.translate(x, y);
   ctx.rotate(normRot(T.rot) * Math.PI / 180);
-  const text = String(T.text || 'Plot');
+  const text = String(T.text || 'Chart');
   const m = plotTitleMetrics();
   const w = m.w;
   const h = m.h;
@@ -1275,6 +1279,7 @@ function typing() {
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
 }
 window.addEventListener('keydown', e => {
+  if (document.querySelector('.modalBg.closeProj')) return;      // the Close Project dialog is open: no application hot keys (even if the focus has left the dialog)
   if (e.code === 'Space' && !typing() && document.activeElement !== $('#tblWrap')) { spaceDown = true; if (!drag) cv.style.cursor = 'grab'; e.preventDefault(); }
   if (e.key === 'Escape') {
     closeCtx(); closeMenus();
@@ -1577,7 +1582,8 @@ TW.addEventListener('click', e => {
 TW.addEventListener('dblclick', e => {
   const td = e.target.closest('td');
   if (e.button !== 0 || !td || td.querySelector('input')) return;
-  const r = +td.dataset.r, c = td.dataset.c === undefined ? 0 : +td.dataset.c;
+  if (td.classList.contains('rh') || td.dataset.c === undefined) return;      // row number: it can belong to different points (source / normalized), so a double click does nothing (spec 10.1)
+  const r = +td.dataset.r, c = +td.dataset.c;
   const p = c < 2 ? tRows[r] : rRows[r];
   if (p && complete(p)) {
     const point = c < 2 ? p : p.record;
@@ -2450,7 +2456,7 @@ function modal(title, body, buttons) {
 }
 function closeProjectDialog() {
   return new Promise(resolve => {
-    const bg = el('div', {className: 'modalBg'});
+    const bg = el('div', {className: 'modalBg closeProj'});
     const dlg = el('div', {className: 'dlg'});
     const body = el('div', {
       className: 'bd',
@@ -2485,11 +2491,10 @@ function closeProjectDialog() {
       ft
     );
     bg.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        finish('cancel');
-      }
+      e.stopPropagation();                                   // application hot keys (I, G, D, P, F, Ctrl+Z, Ctrl+S, Ctrl+N …) do not act behind the dialog
+      if (e.key === 'Escape') finish('cancel');              // keys of the dialog itself: Esc = Cancel; Tab / Enter / Space work on the buttons natively
     });
+    bg.addEventListener('mousedown', e => { if (e.target === bg) { e.preventDefault(); dlg.focus(); } });    // a click on the dimmed background keeps the focus inside the dialog
     bg.append(dlg);
     document.body.append(bg);
     dlg.tabIndex = -1;
