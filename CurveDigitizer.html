@@ -12,8 +12,8 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.1.1';        // shown in Help > About (block Version); also written to the project file (field "version")
-const APP_NAME = 'Curve Digitizer'; // application name: shown in Help > About (dialog title and block Version); NOT written to the project file
+const APP_VERSION = '2.1.2';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
 <!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
@@ -529,8 +529,8 @@ function restore(js) {
 }
 function undo() { if (!undoStack.length) return; redoStack.push(snap()); restore(undoStack.pop()); setDirty(); refreshAll(); msg('Undo'); }
 function redo() { if (!redoStack.length) return; undoStack.push(snap()); restore(redoStack.pop()); setDirty(); refreshAll(); msg('Redo'); }
-function setDirty() { dirty = true; document.title = '* Curve Digitizer — ' + fileName; }
-function clearDirty() { dirty = false; document.title = 'Curve Digitizer — ' + fileName; }
+function setDirty() { dirty = true; document.title = '* ' + APP_NAME + ' — ' + fileName; }
+function clearDirty() { dirty = false; document.title = APP_NAME + ' — ' + fileName; }
 /* ===================== Image pipeline (always from original) ===================== */
 let proc = {key: null, canvas: null};
 let fastPreview = false;
@@ -1279,7 +1279,8 @@ function typing() {
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);
 }
 window.addEventListener('keydown', e => {
-  if (document.querySelector('.modalBg.closeProj')) return;      // the Close Project dialog is open: no application hot keys (even if the focus has left the dialog)
+  const mdl_ = topModal();                                       // a modal dialog is open (spec 2.9): no application hot keys, even if the focus has left the dialog
+  if (mdl_) { modalKey(e, mdl_); return; }
   if (e.code === 'Space' && !typing() && document.activeElement !== $('#tblWrap')) { spaceDown = true; if (!drag) cv.style.cursor = 'grab'; e.preventDefault(); }
   if (e.key === 'Escape') {
     closeCtx(); closeMenus();
@@ -1635,6 +1636,7 @@ function goCell(r, c, extend) {
   const td = TW.querySelector(`td[data-r="${r}"][data-c="${c}"]`); if (td) td.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 TW.addEventListener('keydown', e => {
+  if (topModal()) return;                                        // modal dialog open (spec 2.9)
   if (editing) return;
   const ctrl = e.ctrlKey || e.metaKey, k = e.key, sh = e.shiftKey;
   if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); tableSelectAll(); return; }
@@ -2343,9 +2345,8 @@ function aboutDialog() {
     block('disc', 'Disclaimer', richText('DISCLAIMER_TEXT')),
     block('lic', 'License', text('LICENSE_TEXT')),
     el('div', {className: 'abFoot'}, el('button', {textContent: 'Close', onclick: () => bg.remove()})));
-  dlg.append(hd, bd); bg.append(dlg); document.body.append(bg);
-  bg.addEventListener('keydown', e => e.stopPropagation());      // application hot keys (I, G, D, P, F, Ctrl+Z …) do not act behind the dialog; arrows / PageDown still scroll
-  bd.focus();
+  dlg.append(hd, bd); bg.append(dlg);
+  modalWire(bg, dlg, {focus: bd});                 // no Esc (closed only by the Close button); the focus stays on the content, so arrows / PageDown scroll it
 }
 function fillHelpDropdown(dd, dir) {             // the content of the Help drop-down (used by the Help menu: dir 'right', and by the toolbar Help button: dir 'left')
   dd.append(buildHelpItem(dir), el('div', {className: 'sep'}));
@@ -2444,19 +2445,42 @@ function refreshAll() {
 }
 
 /* ===================== Dialogs ===================== */
+/* ===== Modal dialogs (spec 2.9) — ONE rule for all of them =====
+   While any element .modalBg exists:
+   - no hot key of the application acts (I, G, D, P, F, arrows, Delete, Space, Ctrl+Z / Y / N / O / S …): the window handler and the table handler ignore the keyboard;
+   - the browser's own Ctrl+S / Ctrl+O dialogs are suppressed as well;
+   - the keys of the dialog itself work: Tab / Shift+Tab, Enter / Space on a focused button, scrolling keys, and Esc (only in dialogs that have a cancel action);
+   - the focus is moved into the dialog when it opens and stays there when the dimmed background is clicked.
+   The Formulize window is NOT modal and does not use this. Every new modal dialog must be created with modalWire(). */
+function topModal() { const l = document.querySelectorAll('.modalBg'); return l.length ? l[l.length - 1] : null; }
+function modalKey(e, bg) {
+  e.stopPropagation();
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if ((e.ctrlKey || e.metaKey) && (k === 's' || k === 'o')) e.preventDefault();       // no browser "Save page" / "Open file" behind the dialog
+  if (e.key === 'Escape' && bg && bg._esc) { e.preventDefault(); bg._esc(); }
+}
+function modalWire(bg, dlg, opt = {}) {
+  bg._esc = opt.esc || null;                                    // action of Esc; null = Esc does nothing (About)
+  bg.addEventListener('keydown', e => modalKey(e, bg));
+  const focusEl = opt.focus || dlg;
+  bg.addEventListener('mousedown', e => { if (e.target === bg) { e.preventDefault(); focusEl.focus(); } });      // the focus never leaves the dialog
+  dlg.tabIndex = -1;
+  document.body.append(bg);
+  focusEl.focus();
+}
 function modal(title, body, buttons) {
   const bg = el('div', {className: 'modalBg'}), dlg = el('div', {className: 'dlg'});
   const close = () => bg.remove();
   const ft = el('div', {className: 'ft'});
   for (const b of buttons) { const bt = el('button', {textContent: b.t}); bt.onclick = () => { if (b.f && b.f() === false) return; close(); }; ft.append(bt); }
   dlg.append(el('div', {className: 'hd'}, el('span', {textContent: title})), el('div', {className: 'bd'}, body), ft);
-  bg.append(dlg); document.body.append(bg);
-  bg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  bg.append(dlg);
+  modalWire(bg, dlg, {esc: close});
   return {close, dlg};
 }
 function closeProjectDialog() {
   return new Promise(resolve => {
-    const bg = el('div', {className: 'modalBg closeProj'});
+    const bg = el('div', {className: 'modalBg'});
     const dlg = el('div', {className: 'dlg'});
     const body = el('div', {
       className: 'bd',
@@ -2490,15 +2514,8 @@ function closeProjectDialog() {
       body,
       ft
     );
-    bg.addEventListener('keydown', e => {
-      e.stopPropagation();                                   // application hot keys (I, G, D, P, F, Ctrl+Z, Ctrl+S, Ctrl+N …) do not act behind the dialog
-      if (e.key === 'Escape') finish('cancel');              // keys of the dialog itself: Esc = Cancel; Tab / Enter / Space work on the buttons natively
-    });
-    bg.addEventListener('mousedown', e => { if (e.target === bg) { e.preventDefault(); dlg.focus(); } });    // a click on the dimmed background keeps the focus inside the dialog
     bg.append(dlg);
-    document.body.append(bg);
-    dlg.tabIndex = -1;
-    dlg.focus();
+    modalWire(bg, dlg, {esc: () => finish('cancel')});       // Esc = Cancel; Tab / Enter / Space work on the buttons natively
   });
 }
 function projectSettings() {
