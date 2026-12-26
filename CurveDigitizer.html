@@ -3,6 +3,32 @@
 <head>
 <meta charset="utf-8">
 <title>Curve Digitizer</title>
+<!--
+  ================================================================================================
+  ===  PLACES TO FILL IN BEFORE RELEASE  (Help menu and About dialog).  Plain text only, no code. ===
+  ===  There are FOUR markers, each one is a block between an opening and a closing tag:        ===
+  ===     1. HELP_FILE_NAME_RUSSIAN   2. HELP_FILE_NAME_ENGLISH   3. DISCLAIMER_TEXT   4. LICENSE_TEXT ===
+  ===  Replace only the text between the tags; keep the tags themselves.                        ===
+  ================================================================================================
+-->
+
+<!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
+<script type="text/plain" id="HELP_FILE_NAME_RUSSIAN">CurveDigitizer_Help_RU.html</script>
+
+<!-- >>>>> MARKER 2 of 4: HELP FILE NAME, ENGLISH. Opened by Help > User Guide > English. The file must lie in the same folder as this file. <<<<< -->
+<script type="text/plain" id="HELP_FILE_NAME_ENGLISH">CurveDigitizer_Help_EN.html</script>
+
+<!-- >>>>> MARKER 3 of 4: DISCLAIMER TEXT. Shown in the About dialog (block "Disclaimer"). Line breaks are kept as typed. <<<<< -->
+<script type="text/plain" id="DISCLAIMER_TEXT">
+[PLACE THE DISCLAIMER TEXT HERE - replace this line]
+</script>
+
+<!-- >>>>> MARKER 4 of 4: LICENSE TEXT (the full text of the LICENSE file). Shown in the About dialog (block "License"). Line breaks are kept as typed. <<<<< -->
+<script type="text/plain" id="LICENSE_TEXT">
+[PLACE THE LICENSE TEXT HERE - replace this line]
+</script>
+<!-- ===================== end of the places to fill in ===================== -->
+
 <style>
 *{box-sizing:border-box}
 :root{--bh:26px;--panel:#ffffff}
@@ -26,6 +52,27 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .fly.show{display:block}
 .fly .nm{flex:1 1 auto;min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .sep{border-top:1px solid #ddd;margin:3px 0}
+/* Help is the LAST menu and sits at the right edge of the menu bar; its drop-down is right-aligned and its flyout opens to the LEFT */
+.menu.right{margin-left:auto}
+.menu.right .dd{left:auto;right:0}
+.mi.rcl{justify-content:flex-start;gap:8px}
+.mi.rcl .arr{color:#444;font-size:12px}
+.fly.toleft{left:auto;right:100%}
+/* About dialog: blocks with a common scroll; the Close button is the last element of the scrolled content */
+.dlg.about{width:min(760px,92vw);max-height:min(80vh,700px)}
+.about .bd{display:flex;flex-direction:column;gap:12px;padding:12px;outline:none}
+.abBlock{flex:none;border:1px solid #b8c0cc;border-radius:4px;overflow:hidden;background:#fff}
+.abHead{padding:5px 10px;font-weight:600;border-bottom:1px solid #b8c0cc}
+.abBlock.ver .abHead{background:#2b4c7e;color:#fff;border-bottom-color:#2b4c7e}
+.abBlock.disc .abHead{background:#ffe9bf;color:#6b4300;border-bottom-color:#e3c46c}
+.abBlock.lic .abHead{background:#e1e9f6;color:#2a4f86}
+.abBlock.disc{border-color:#e3c46c}
+.abText{padding:10px 12px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.45}
+.abBlock.disc .abText{background:#fffdf6}
+.abBlock.lic .abText{font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:12px;background:#fafbfd}
+.abName{font-size:20px;font-weight:600;color:#1f3a63}
+.abFoot{flex:none;display:flex;justify-content:flex-end;padding:2px 0 2px}
+.abFoot button{min-width:96px}
 #toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc}
 .tblock{display:flex;align-items:center;gap:4px}
 .tgap{width:32px;flex:none}
@@ -204,6 +251,7 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
 /* ===================== Core state & utilities ===================== */
 const $ = s => document.querySelector(s);
 const TOL = 1e-9;
+const APP_VERSION = '2.0';          // shown in Help > About; also written to the project file
 const IMG = {};            // imageId -> {img, dataUrl, format}
 let P = null;              // project
 let view = {zoom: 1, panX: 0, panY: 0};
@@ -226,7 +274,7 @@ function defAxis(min, max, major) {
 }
 function defaultProject() {
   return {
-    version: '1.9', imageId: null,
+    version: APP_VERSION, imageId: null,
     imgT: {angle: 0, sx: 100, sy: 100, separate: false, W: 1000, H: 700, left: 0, top: 0, transp: 0},
     axes: {x: defAxis(0, 100, 10), y: defAxis(0, 100, 10)},
     minorList: [5, 10, 12.5, 20, 25, 50],
@@ -1805,10 +1853,10 @@ $('#fmtSel').addEventListener('change', e => selectFmt(e.target.value));
 /* File → Open Recent is a fixed-size item with a flyout to the right (spec 2.1, 12.2.2): the width of the File menu
    does not depend on the stored list. The flyout opens when the pointer rests on "Open Recent" (a click opens it at once, for touch screens)
    and collapses when the pointer leaves the item and the flyout, or when anything else in the menu is clicked. */
-let recentFlyOpen = false, recentOpenTimer = null, recentCloseTimer = null;
+let recentFlyOpen = false, recentOpenTimer = null, recentCloseTimer = null, helpOpenTimer = null, helpCloseTimer = null;
 const RECENT_OPEN_DELAY = 120, RECENT_CLOSE_DELAY = 250;       // ms: opens on hover (short delay: no flicker while the pointer just passes by); closes shortly after the pointer leaves
-function collapseRecent() {
-  clearTimeout(recentOpenTimer); clearTimeout(recentCloseTimer);
+function collapseRecent() {          // collapses every flyout (Open Recent and Help > User Guide)
+  clearTimeout(recentOpenTimer); clearTimeout(recentCloseTimer); clearTimeout(helpOpenTimer); clearTimeout(helpCloseTimer);
   recentFlyOpen = false;
   document.querySelectorAll('.fly.show').forEach(f => f.classList.remove('show'));
   document.querySelectorAll('.mi.rc.open').forEach(x => { x.classList.remove('open'); });
@@ -1854,6 +1902,66 @@ function buildRecentItem() {
   wrap.append(item, fly);
   return wrap;               // a rebuilt menu always starts collapsed
 }
+/* ===== Help menu (spec 2.8) =====
+   The texts and file names live in the four <script type="text/plain"> markers at the top of this file. */
+function markerText(id) { const e = document.getElementById(id); return e ? e.textContent.replace(/^\s*\n/, '').replace(/\s+$/, '') : ''; }
+/* one entry per help language: label in the menu + the marker with the file name. A new language = one more marker at the top + one line here. */
+const HELP_LANGS = [{label: 'Русский', marker: 'HELP_FILE_NAME_RUSSIAN'}, {label: 'English', marker: 'HELP_FILE_NAME_ENGLISH'}];
+function openHelp(lang) {
+  const name = markerText(lang.marker).trim();
+  if (!name) { msg('Help file name is not set (marker ' + lang.marker + ' at the top of the application file)'); return; }
+  let w = null;
+  try { w = window.open(name, '_blank'); } catch (e) { /* handled below */ }
+  if (!w) msg('The browser blocked the help window — allow pop-ups for this page, or open "' + name + '" from the application folder');
+  else msg('Help: ' + name + ' (the file must lie in the same folder as the application)');
+}
+function buildHelpItem() {         // "User Guide": arrow to the LEFT, the language list opens to the left
+  const wrap = el('div', {className: 'rcw'});
+  const item = el('div', {className: 'mi rc rcl', title: 'Open the user guide'}, el('span', {className: 'arr', textContent: '◂'}), el('span', {textContent: 'User Guide'}));
+  const fly = el('div', {className: 'fly toleft', style: 'min-width:150px'});
+  for (const lang of HELP_LANGS) {
+    const d = el('div', {className: 'mi', title: markerText(lang.marker).trim() || '(file name not set)'}, el('span', {textContent: lang.label}));
+    d.onclick = ev => { ev.stopPropagation(); closeMenus(); openHelp(lang); };
+    fly.append(d);
+  }
+  const setOpen = on => {
+    fly.classList.toggle('show', on); item.classList.toggle('open', on);
+    if (on) {                                   // opens to the left; flips to the right only if the window has no room on the left
+      fly.style.left = 'auto'; fly.style.right = '100%';
+      if (fly.getBoundingClientRect().left < 4) { fly.style.left = '100%'; fly.style.right = 'auto'; }
+    }
+  };
+  wrap.addEventListener('mouseenter', () => {
+    clearTimeout(helpCloseTimer);
+    if (!fly.classList.contains('show')) { clearTimeout(helpOpenTimer); helpOpenTimer = setTimeout(() => setOpen(true), RECENT_OPEN_DELAY); }
+  });
+  wrap.addEventListener('mouseleave', () => {
+    clearTimeout(helpOpenTimer); clearTimeout(helpCloseTimer);
+    helpCloseTimer = setTimeout(() => setOpen(false), RECENT_CLOSE_DELAY);
+  });
+  item.onclick = ev => { ev.stopPropagation(); clearTimeout(helpCloseTimer); clearTimeout(helpOpenTimer); setOpen(true); };    // click opens at once (touch screens)
+  fly.onclick = ev => ev.stopPropagation();
+  wrap.append(item, fly);
+  return wrap;
+}
+/* About: version, disclaimer and license in visually separate blocks with ONE common scroll. The Close button is the last element of the
+   scrolled content, so it cannot be pressed before the content has been scrolled to the end. The dialog is closed only by that button. */
+function aboutDialog() {
+  closeMenus();
+  const bg = el('div', {className: 'modalBg'}), dlg = el('div', {className: 'dlg about'});
+  const hd = el('div', {className: 'hd', style: 'cursor:default'}, el('span', {textContent: 'About Curve Digitizer'}));
+  const bd = el('div', {className: 'bd', tabIndex: 0});
+  const block = (cls, title, content) => el('div', {className: 'abBlock ' + cls}, el('div', {className: 'abHead', textContent: title}), content);
+  const text = id => el('div', {className: 'abText', textContent: markerText(id) || '(empty)'});
+  bd.append(
+    block('ver', 'Version', el('div', {className: 'abText'}, el('div', {className: 'abName', textContent: 'Curve Digitizer'}), el('div', {textContent: 'Version ' + APP_VERSION}))),
+    block('disc', 'Disclaimer', text('DISCLAIMER_TEXT')),
+    block('lic', 'License', text('LICENSE_TEXT')),
+    el('div', {className: 'abFoot'}, el('button', {textContent: 'Close', onclick: () => bg.remove()})));
+  dlg.append(hd, bd); bg.append(dlg); document.body.append(bg);
+  bg.addEventListener('keydown', e => e.stopPropagation());      // application hot keys (I, G, D, P, F, Ctrl+Z …) do not act behind the dialog; arrows / PageDown still scroll
+  bd.focus();
+}
 function buildMenus() {
   const s = activeSeries();
   const M = {
@@ -1876,14 +1984,16 @@ function buildMenus() {
       ['Delete', '', () => s && deleteSeries(s.id), !s || (s && s.locked)], ['Lock / Unlock', '', () => commit(() => { activeSeries().locked = !activeSeries().locked; }), !s],
       ['Show / Hide', '', () => commit(() => { activeSeries().visible = !activeSeries().visible; }), !s]],
     Tools: [['Validate Sheet', '', validateSheet], ['Interpolation Methods…', '', () => methodConfig(P.renormCfg.method === 'ss' || P.renormCfg.method === 'rbf' ? P.renormCfg.method : 'ss')],
-      '-', ['Snap (reserved)', '', () => {}, true]]
+      '-', ['Snap (reserved)', '', () => {}, true]],
+    Help: ['userguide', '-', ['About', '', aboutDialog]]          // Help is ALWAYS the last menu (new menus are inserted before it)
   };
   const bar = $('#menubar'); bar.innerHTML = '';
   for (const name in M) {
-    const m = el('div', {className: 'menu', textContent: name}), dd = el('div', {className: 'dd'});
+    const m = el('div', {className: 'menu' + (name === 'Help' ? ' right' : ''), textContent: name}), dd = el('div', {className: 'dd'});
     for (const it of M[name]) {
       if (it === '-') { dd.append(el('div', {className: 'sep'})); continue; }
       if (it === 'recent') { dd.append(buildRecentItem()); continue; }
+      if (it === 'userguide') { dd.append(buildHelpItem()); continue; }
       const sub = it[0].startsWith('sub:'), hdr = it[0].startsWith('hdr:');
       const d = el('div', {className: 'mi' + (it[3] ? ' dis' : '') + (sub ? ' sub' : '') + (hdr ? ' hdr' : '')}, el('span', {textContent: sub || hdr ? it[0].slice(4) : it[0]}), el('span', {className: 'k', textContent: it[1]}));
       if (sub && it[0].length > 44) d.firstChild.style.cssText = 'max-width:300px;overflow:hidden;text-overflow:ellipsis';
@@ -2029,7 +2139,7 @@ function projectToJSON() {
   const o = JSON.parse(JSON.stringify(P));
   o.image = P.imageId ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
   for (const s of o.series) for (const p of s.points) p.outOfRange = oor(p);
-  o.version = '1.9';
+  o.version = APP_VERSION;
   return JSON.stringify(o);
 }
 async function projectFromText(txt, name) {
