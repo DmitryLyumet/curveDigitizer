@@ -217,7 +217,7 @@ function defaultProject() {
     frame: {l: 100, t: 70, r: 900, b: 630},
     plotFill: '#ffffff00',
     names: {x: 'X', y: 'Y', xr: "X'", yr: "Y'"},
-    titles: {show: true, font: 14, x: {dx: 0, dy: 62}, y: {dx: -78, dy: 0}},
+    titles: {show: true, font: 14, x: {dx: 0, dy: 62, rot: 0}, y: {dx: -78, dy: 0, rot: 0}},      // rot: 0 = horizontal; 90 / 180 / 270 = rotated clockwise (cyclic)
     tableDec: {x: 2, y: 4},
     series: [], nextId: 1,
     renormCfg: {axis: 'x', step: 'minor', method: 'pchip', scope: 'active',
@@ -531,6 +531,24 @@ function titleBoxes() {
   const fs = frameS(), T = P.titles;
   return {x: {x: (fs.l + fs.r) / 2 + T.x.dx, y: fs.b + T.x.dy}, y: {x: fs.l + T.y.dx, y: (fs.t + fs.b) / 2 + T.y.dy}};
 }
+/* Axis titles (spec 7.9): the stored position is the CENTRE of the text, so rotating keeps the centre in place.
+   rot: 0 = horizontal (default); each "Rotate" step adds 90° clockwise: 0 → 90 → 180 → 270 → 0. Stored in the project (P.titles.x / .y). */
+function normRot(v) { v = Math.round((+v || 0) / 90) * 90; return ((v % 360) + 360) % 360; }       // 0, 90, 180 or 270
+function titleRot(which) { const t = P.titles[which]; return normRot(t && t.rot); }
+function titleFont() { return 'bold ' + P.titles.font + 'px Arial'; }
+function titleRect(which) {        // hit/selection rectangle (screen px), follows the real text size and the rotation
+  const tb = titleBoxes()[which], text = which === 'x' ? P.names.x : P.names.y;
+  ctx.save(); ctx.font = titleFont(); const tw = ctx.measureText(String(text)).width; ctx.restore();
+  let w = Math.max(24, tw + 10), h = Math.max(20, P.titles.font * 1.25 + 6);
+  if (titleRot(which) % 180 === 90) [w, h] = [h, w];
+  return {cx: tb.x, cy: tb.y, w, h};
+}
+function drawTitleText(which, text) {
+  const tb = titleBoxes()[which];
+  ctx.save(); ctx.font = titleFont(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.translate(tb.x, tb.y); ctx.rotate(titleRot(which) * Math.PI / 180);        // positive canvas angle = clockwise
+  ctx.fillText(text, 0, 0); ctx.restore();
+}
 function gridHidden() { return mode === 'image' && P.ui.hideGridInImage; }
 function imageHidden() { return mode === 'grid' && P.ui.hideImageInGrid; }
 let drag = null;     // current drag state (interaction module)
@@ -600,11 +618,7 @@ function drawGrid() {
   if (ax.showMajor) lab(ax, true, majorVals(ax), ax.decMajor, ax.fontMajor);
   if (ay.showMinor) lab(ay, false, minorVals(ay), ay.decMinor, ay.fontMinor);
   if (ay.showMajor) lab(ay, false, majorVals(ay), ay.decMajor, ay.fontMajor);
-  if (P.titles.show) {
-    const tb = titleBoxes(); ctx.font = 'bold ' + P.titles.font + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(P.names.x, tb.x.x, tb.x.y);
-    ctx.save(); ctx.translate(tb.y.x, tb.y.y); ctx.rotate(-Math.PI / 2); ctx.fillText(P.names.y, 0, 0); ctx.restore();
-  }
+  if (P.titles.show) { drawTitleText('x', P.names.x); drawTitleText('y', P.names.y); }
 }
 function seriesOffset(s) { return drag && drag.kind === 'series' && drag.sid === s.id ? drag.dv : {x: 0, y: 0}; }
 function ptVal(s, p) {
@@ -678,8 +692,9 @@ function drawGridOverlay() {
   const h = gridHandles();
   for (const k in h) { ctx.fillStyle = gridSel === k ? '#ff7a00' : '#0a8a3a'; ctx.fillRect(h[k][0] - 4, h[k][1] - 4, 8, 8); }
   if (P.titles.show) {
-    const tb = titleBoxes(); ctx.strokeStyle = '#0a8a3a'; ctx.setLineDash([2, 2]);
-    ctx.strokeRect(tb.x.x - 40, tb.x.y - 10, 80, 20); ctx.strokeRect(tb.y.x - 10, tb.y.y - 40, 20, 80); ctx.setLineDash([]);
+    ctx.strokeStyle = '#0a8a3a'; ctx.setLineDash([2, 2]);
+    for (const w of ['x', 'y']) { const r = titleRect(w); ctx.strokeRect(r.cx - r.w / 2, r.cy - r.h / 2, r.w, r.h); }
+    ctx.setLineDash([]);
   }
 }
 /* ===================== Canvas interaction ===================== */
@@ -772,9 +787,7 @@ function hitGridHandle(s) {
 }
 function hitTitle(s) {
   if (!P.titles.show || gridHidden()) return null;
-  const tb = titleBoxes();
-  if (Math.abs(s.x - tb.x.x) <= 40 && Math.abs(s.y - tb.x.y) <= 10) return 'x';
-  if (Math.abs(s.x - tb.y.x) <= 10 && Math.abs(s.y - tb.y.y) <= 40) return 'y';
+  for (const w of ['x', 'y']) { const r = titleRect(w); if (Math.abs(s.x - r.cx) <= r.w / 2 && Math.abs(s.y - r.cy) <= r.h / 2) return w; }
   return null;
 }
 function ensureActiveSeries() {
@@ -1603,8 +1616,9 @@ function axisPane(k) {
       row('Title (= column name)', fld('text', () => P.names[nm], v => P.names[nm] = v.trim())),
       row('Show titles (both axes)', fld('check', () => P.titles.show, v => P.titles.show = v)),
       row('Font (px)', fld('int', () => P.titles.font, v => P.titles.font = v, {min: 6, max: 60})),
-      row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { if (k === 'x') P.titles.x = {dx: 0, dy: 62}; else P.titles.y = {dx: -78, dy: 0}; })})),
-      el('div', {className: 'small', textContent: 'Drag the title with the mouse in Grid mode; its position is stored relative to the plot area.'})),
+      row('Rotation: ' + normRot(P.titles[k].rot) + '°', el('button', {textContent: 'Rotate', title: 'Rotate the title 90° clockwise (0° → 90° → 180° → 270° → 0°)', onclick: () => commit(() => { P.titles[k].rot = (normRot(P.titles[k].rot) + 90) % 360; })})),
+      row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { const r = normRot(P.titles[k].rot); P.titles[k] = k === 'x' ? {dx: 0, dy: 62, rot: r} : {dx: -78, dy: 0, rot: r}; })})),
+      el('div', {className: 'small', textContent: 'Each press of "Rotate" turns the title by 90° clockwise (0° → 90° → 180° → 270° → 0°). Drag the title with the mouse in Grid mode. Its position (relative to the plot area) and rotation are saved in the project. "Reset position" keeps the rotation.'})),
     lineGroup('Axis line', () => P.grid[k === 'x' ? 'axisX' : 'axisY'])];
 }
 /* Plot Area: px and % of the working area (spec 7.3) */
@@ -1926,6 +1940,7 @@ async function projectFromText(txt, name) {
   for (const s of o.series) for (const p of s.points) { delete p.outOfRange; if (p.x === null) p.x = NaN; if (p.y === null) p.y = NaN; }
   if (!o.fitUi) o.fitUi = {digits: 3, view: 'sym'};
   if (o.plotFill === undefined) o.plotFill = '#ffffff00';
+  for (const k of ['x', 'y']) { if (!o.titles[k]) o.titles[k] = {...base.titles[k]}; o.titles[k].rot = normRot(o.titles[k].rot); }   // axis-title rotation (0/90/180/270): explicit in the project
   const old = !o.version || parseFloat(o.version) < 1.7;
   const old18 = !o.version || parseFloat(o.version) < 1.8;
   const old19 = !o.version || parseFloat(o.version) < 1.9;

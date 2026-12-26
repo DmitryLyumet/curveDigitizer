@@ -10,6 +10,13 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.2] - 2026-12-26
+
+### Added
+- **Axis Title Rotation:** Added a **Rotate** button in `Format → Horizontal Axis / Vertical Axis → Axis title` that cycles the title orientation by 90° clockwise (`0° → 90° → 180° → 270° → 0°`) around its center [0.1.13].
+- **Persistent Title Orientation:** Title rotation angles (`rot`) are stored per axis in the project JSON file and preserved when clicking **Reset position** [0.1.13].
+- **Dynamic Hitbox & Selection Frame:** Updated the Grid-mode bounding box and mouse hit-testing for axis titles (`titleRect`) to dynamically adapt to actual text width and current rotation [0.1.13].
+
 ## [Application [1.9.0] - 2026-12-26
 
 ### Added
