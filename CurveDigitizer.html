@@ -12,7 +12,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.1.2';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.2.1';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -127,10 +127,10 @@ button.sym{font-size:16px;padding:0 9px}
 .split{background:#d8d8d8;cursor:col-resize}
 #left{display:flex;flex-direction:column;min-height:0;background:#fff;border-right:1px solid #ccc}
 #tblHead{padding:5px 6px;border-bottom:1px solid #ddd;display:flex;gap:6px;align-items:center}
-#tblHead label{font-weight:600;color:#2a4f86}
-#tblHead input{flex:1;height:var(--bh)}
-#colNames{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:3px;padding:3px 6px;border-bottom:1px solid #ddd}
-#colNames input{width:100%;font-size:12px}
+#tblLink{font-weight:600;color:#2a4f86;cursor:pointer;text-decoration:underline;text-underline-offset:2px;user-select:none}
+#tblLink:hover{color:#0b3d8a}
+#sTitle{flex:1;min-width:0;height:var(--bh);line-height:calc(var(--bh) - 2px);padding:0 6px;border:1px solid #ddd;border-radius:3px;background:#f4f4f4;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:default}
+#sTitle.empty{color:#999}
 #tblWrap{flex:1;overflow:auto;outline:none;position:relative}
 table.dt{border-collapse:collapse;width:100%;table-layout:fixed;user-select:none}
 .dt th,.dt td{border:1px solid #d6d6d6;padding:1px 4px;height:21px;text-align:right;overflow:hidden;white-space:nowrap}
@@ -152,6 +152,11 @@ table.dt{border-collapse:collapse;width:100%;table-layout:fixed;user-select:none
 .fg{border:1px solid #ddd;border-radius:3px;margin:8px 0;padding:4px 6px 6px}
 .fg>.t{font-weight:600;margin:2px 0 4px;color:#2a4f86}
 .fr{display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:6px;margin:3px 0}
+/* Precision row (Format > Table, spec 11.10): label | format pattern | input; the pattern has the SAME colour as the label */
+.fr.frp{grid-template-columns:2.4em minmax(0,1fr) 54px}
+.fr.frp label,.fr.frp .prPat{color:#222}
+.fr.frp .prPat{font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;user-select:none}
+.fr.frp input[type=text]{text-align:right}
 .fr input[type=text],.fr select{width:100%;font:inherit;padding:1px 3px}
 .fr3{display:grid;grid-template-columns:1fr 0.9fr 0.8fr;align-items:center;gap:6px;margin:3px 0}
 .fr3 input{width:100%;font:inherit;padding:1px 3px}
@@ -290,8 +295,8 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
  </div>
  <div id="main">
   <div id="left">
-   <div id="tblHead"><label>Title</label><input id="sTitle" type="text" placeholder="(no series)"></div>
-   <div id="colNames"><input id="cnX" title="Column X name (shared)"><input id="cnY" title="Column Y name (shared)"><input id="cnXr" title="Column X' name (shared)"><input id="cnYr" title="Column Y' name (shared)"></div>
+   <!-- "Table" opens Format > Table (spec 11.10); the series title is READ-ONLY here (edit it in Format > Series or Series > Rename) -->
+   <div id="tblHead"><span id="tblLink" title="Table settings: column names, decimals">Table</span><div id="sTitle" title="Edit in Format → Series or Series → Rename"></div></div>
    <div id="tblWrap" tabindex="0"></div>
   </div>
   <div class="split" id="spL"></div>
@@ -328,24 +333,25 @@ const WIDTHS_PT = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6];
 function nearestPt(px) { const pt = px / PT; return WIDTHS_PT.reduce((a, b) => Math.abs(b - pt) < Math.abs(a - pt) ? b : a); }
 function defAxis(min, max, major) {
   return {min, max, origin: 0, major, minorPct: 20, decMajor: 0, decMinor: 1,
-    showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false, titleBg: '#ffffff', titleBgNone: false};
+    showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false, titleBg: '#ffffff', titleBgNone: false,
+    title: ''};      // title: text of the axis title (spec 7.9); defaultProject() sets 'X' / 'Y'
 }
 function defaultProject() {
   return {
     version: APP_VERSION, imageId: null,
     imgT: {angle: 0, sx: 100, sy: 100, separate: false, W: 1000, H: 700, left: 0, top: 0, transp: 0},
-    axes: {x: defAxis(0, 100, 10), y: defAxis(0, 100, 10)},
+    axes: {x: Object.assign(defAxis(0, 100, 10), {title: 'X'}), y: Object.assign(defAxis(0, 100, 10), {title: 'Y'})},
     minorList: [5, 10, 12.5, 20, 25, 50],
     grid: {majorX: ls(0.75, 'solid', '#6f7fe0'), majorY: ls(0.75, 'solid', '#6f7fe0'),
       minorX: ls(0.5, 'dot', '#a8b4f0', false), minorY: ls(0.5, 'dot', '#a8b4f0', false),
       axisX: ls(1.5, 'solid', '#000000'), axisY: ls(1.5, 'solid', '#000000')},
     frame: {l: 100, t: 70, r: 900, b: 630},
     plotFill: '#ffffff00',
-    names: {x: 'X', y: 'Y', xr: "X'", yr: "Y'"},
+    names: {x: 'X', y: 'Y', xr: "X'", yr: "Y'"},        // DEFAULT column names for new series (Format > Table, spec 8.2 / 11.10)
     titles: {show: true, font: 14, x: {dx: 0, dy: 62, rot: 0}, y: {dx: -78, dy: 0, rot: 0}, 
         plot: {text: 'Chart', show: true, font: 14, bg: '#ffffff', bgNone: false, rot: 0, dx: 0, dy: -18}
     }, // rot: 0 = horizontal; 90 / 180 / 270 = rotated clockwise (cyclic)
-    tableDec: {x: 2, y: 4},
+    tableDec: {x: 2, y: 4, xr: 2, yr: 4},      // four independent precisions of the columns X, Y, X', Y' (Format > Table, spec 11.10)
     series: [], nextId: 1,
     renormCfg: {axis: 'x', step: 'minor', method: 'pchip', scope: 'active',
       ss: {p: 0.5, configured: false}, rbf: {lambda: 0, configured: false}},
@@ -364,13 +370,20 @@ function defaultProject() {
   };
 }
 const PALETTE = ['#1f4fd1', '#d12b1f', '#14903a', '#9a2bc4', '#d17a00', '#0090a8', '#a0522d', '#555555'];
+/* Column names of a series (spec 8.2): own four names; for a series without them (or when there is no series) the project defaults */
+function sNames(s) {
+  const n = s && s.names, d = P.names;
+  return n ? {x: n.x || d.x, y: n.y || d.y, xr: n.xr || d.xr, yr: n.yr || d.yr} : {x: d.x, y: d.y, xr: d.xr, yr: d.yr};
+}
 function newSeries(title) {
   const id = P.nextId++;
+  const act = P.series.find(x => x.id === P.ui.active) || null;       // a NEW series copies the column names of the active series; no active series → defaults from Table (spec 8.1)
+  const nm = sNames(act);
   const color = PALETTE[(P.series.length) % PALETTE.length];
   let n = P.series.length + 1; while (P.series.some(s => s.title === 'Series ' + n)) n++;
   return {id, title: title || ('Series ' + n), color, lw: 1, ltype: 'solid', pd: 5, pcolor: color,
     lshow: true, rlw: 1, rltype: 'dash', rshow: true, rsame: true, rcolor: color, mlw: 1, mltype: 'dot', mshow: true, msame: true, mcolor: color,
-    visible: true, locked: false, connAxis: 'x', points: [], renorm: null, model: null};
+    visible: true, locked: false, connAxis: 'x', points: [], renorm: null, model: null, names: nm};
 }
 function uid() { return P.nextId++; }
 function rColor(s) { return s.rsame === false ? (s.rcolor || s.color) : s.color; }
@@ -694,7 +707,7 @@ function titleMetrics(which, text) {
 }
 function titleRect(which) {        // hit/selection rectangle (screen px), follows the real text size and the rotation
   const tb = titleBoxes()[which];
-  const text = which === 'x' ? P.names.x : P.names.y;
+  const text = P.axes[which].title;
   const z = titleMetrics(which, text);
   return {
     cx: tb.x,
@@ -833,7 +846,7 @@ function drawGrid() {
   if (ax.showMajor) lab(ax, true, majorVals(ax), ax.decMajor, ax.fontMajor);
   if (ay.showMinor) lab(ay, false, minorVals(ay), ay.decMinor, ay.fontMinor);
   if (ay.showMajor) lab(ay, false, majorVals(ay), ay.decMajor, ay.fontMajor);
-  if (P.titles.show) { drawTitleText('x', P.names.x); drawTitleText('y', P.names.y); }
+  if (P.titles.show) { drawTitleText('x', P.axes.x.title); drawTitleText('y', P.axes.y.title); }
   drawPlotTitle();
 }
 function seriesOffset(s) { return drag && drag.kind === 'series' && drag.sid === s.id ? drag.dv : {x: 0, y: 0}; }
@@ -1368,6 +1381,7 @@ function pasteSeries(v) {
     const src = JSON.parse(JSON.stringify(seriesClipboard));
     const s = newSeries(src.title + ' copy');
     Object.assign(s, {color: src.color, lw: src.lw, ltype: src.ltype, lshow: src.lshow !== false, pd: src.pd, pcolor: src.pcolor, rlw: src.rlw, rltype: src.rltype, rshow: src.rshow, rsame: src.rsame !== false, rcolor: src.rcolor || src.color, mlw: src.mlw, mltype: src.mltype, mshow: src.mshow, msame: src.msame !== false, mcolor: src.mcolor || src.color, connAxis: src.connAxis});
+    s.names = sNames(src);                                       // a pasted / duplicated series keeps ITS column names (spec 8.8)
     const cp = src.points.filter(complete);
     const start = cp.length ? orderPts(cp, src.connAxis)[0] : null;
     const dx = start ? v.x - start.x : 0, dy = start ? v.y - start.y : 0;
@@ -1381,8 +1395,7 @@ let tsel = {rects: [], act: null};   // rects: {r0,c0,r1,c1}; act: {r,c}
 let tdrag = null, editing = null, tRows = [], rRows = [];
 function refreshLeft() {          // left panel: Title + column names + table (no series list / tabs since v1.7)
   const s = activeSeries();
-  $('#sTitle').value = s ? s.title : ''; $('#sTitle').disabled = !s;
-  $('#cnX').value = P.names.x; $('#cnY').value = P.names.y; $('#cnXr').value = P.names.xr; $('#cnYr').value = P.names.yr;
+  const st_ = $('#sTitle'); st_.textContent = s ? s.title : '(no series)'; st_.classList.toggle('empty', !s);        // read-only (spec 2)
   refreshTable();
   if (fmtCur === 'Series') refreshSerList();
   updateStatus();
@@ -1394,9 +1407,9 @@ function activate(id) {
   P.ui.active = id; tsel = {rects: [], act: null}; selPts = new Set(); setDirty();
   updateFitBad(); refreshLeft(); render(); if (fitWinOpen) refreshFitWin(); if (fmtCur === 'Series') buildFmt();
 }
-$('#sTitle').addEventListener('change', e => { const s = activeSeries(); if (s && e.target.value.trim()) commit(() => { activeSeries().title = e.target.value.trim(); }); });
-for (const [id, k] of [['#cnX', 'x'], ['#cnY', 'y'], ['#cnXr', 'xr'], ['#cnYr', 'yr']])
-  $(id).addEventListener('change', e => { const v = e.target.value.trim(); if (v) commit(() => { P.names[k] = v; }); else e.target.value = P.names[k]; });
+/* the word "Table": a single or double click opens Format > Table (spec 11.10); the corner "#" and the column headers do NOT */
+$('#tblLink').addEventListener('click', () => { selectFmt('Table'); });
+$('#tblLink').addEventListener('dblclick', () => { selectFmt('Table'); });
 
 function buildRows(s) {
   if (!s) return [];
@@ -1488,14 +1501,14 @@ function refreshTable(scrollToSel) {
   tRows = buildRows(s); rRows = renormRows(s);
   selRestore(sn);
   const n = Math.max(tRows.length, rRows.length) + 1;
-  const old = renormOutdated(s), N = P.names, st = P.ui.sort, dx = P.tableDec.x, dy = P.tableDec.y;
+  const old = renormOutdated(s), N = sNames(s), st = P.ui.sort, dx = P.tableDec.x, dy = P.tableDec.y, dxr = P.tableDec.xr, dyr = P.tableDec.yr;
   const arrow = c => st.col === c ? (st.dir > 0 ? ' ▲' : ' ▼') : '';
   let h = `<table class="dt"><thead><tr><th class="rh">#</th><th data-h="x">${esc(N.x)}${arrow('x')}</th><th data-h="y">${esc(N.y)}${arrow('y')}</th>` +
     `<th data-h="r" class="${old ? 'old' : ''}" title="${old ? 'Normalized data is outdated' : 'Normalized (read-only)'}">${old ? '⚠ ' : ''}${esc(N.xr)}${P.ui.rsortDir > 0 ? ' ▲' : ' ▼'}</th><th data-h="r" class="${old ? 'old' : ''}">${old ? '⚠ ' : ''}${esc(N.yr)}</th></tr></thead><tbody>`;
   for (let r = 0; r < n; r++) {
     const p = tRows[r], q = rRows[r], inc = p && !complete(p);
     h += `<tr class="${inc ? 'inc' : ''}"><td class="rh" data-r="${r}">${p && p.locked ? '<span style="color:#c00" title="Locked point">■ </span>' : ''}${r < tRows.length ? r + 1 : (r < rRows.length ? '' : '*')}</td>`;
-    const cells = [p ? fmt(p.x, dx) : '', p ? fmt(p.y, dy) : '', q ? fmt(q.x, dx) : '', q ? fmt(q.y, dy) : ''];
+    const cells = [p ? fmt(p.x, dx) : '', p ? fmt(p.y, dy) : '', q ? fmt(q.x, dxr) : '', q ? fmt(q.y, dyr) : ''];
     for (let c = 0; c < 4; c++) {
       const cls = [c >= 2 ? 'ro' : '', p && c < 2 && fitWinOpen && fitBad.has(p.id) ? 'fb' : '', cellSelected(r, c) ? 'sel' : '', tsel.act && tsel.act.r === r && tsel.act.c === c ? 'act' : ''].join(' ');
       h += `<td class="${cls}" data-r="${r}" data-c="${c}">${cells[c]}</td>`;
@@ -1783,7 +1796,7 @@ function tableCopy() {
   const lines = [];
   for (let r = r0; r <= r1; r++) {
     if (!tsel.rects.some(q => r >= Math.min(q.r0, q.r1) && r <= Math.max(q.r0, q.r1))) continue;
-    const p = tRows[r], q = rRows[r], cells = [p ? fmt(p.x, P.tableDec.x) : '', p ? fmt(p.y, P.tableDec.y) : '', q ? fmt(q.x, P.tableDec.x) : '', q ? fmt(q.y, P.tableDec.y) : ''];
+    const p = tRows[r], q = rRows[r], cells = [p ? fmt(p.x, P.tableDec.x) : '', p ? fmt(p.y, P.tableDec.y) : '', q ? fmt(q.x, P.tableDec.xr) : '', q ? fmt(q.y, P.tableDec.yr) : ''];
     lines.push(cells.slice(c0, c1 + 1).join('\t'));
   }
   const txt = lines.join('\r\n');
@@ -1866,6 +1879,15 @@ function fitSection(key, title, ...content) {
   return box;
 }
 function row(label, inp) { return el('div', {className: 'fr'}, el('label', {textContent: label}), inp); }
+/* a name field (axis title, column name): empty value is rejected and the field returns the previous text (spec 7.9, 8.2) */
+function nameField(get, set) {
+  const e = fld('text', get, v => set(v.trim()));
+  const back = () => { if (!e.value.trim()) { e.value = get(); e.classList.remove('bad'); e.title = ''; } };
+  e.addEventListener('change', back);
+  e.addEventListener('keydown', ev => { if (ev.key === 'Enter') back(); });         // the field handles Enter itself (before "change"): return the previous text at once
+  return e;
+}
+const COL_KEYS = [['x', 'X'], ['y', 'Y'], ['xr', "X'"], ['yr', "Y'"]];
 // field factory: kind: 'axis'|'num'|'int'|'text'|'check'|'select'
 function fld(kind, get, set, opt = {}) {
   let e;
@@ -2023,7 +2045,7 @@ function axisPane(k) {
       row('Offset from axis (px)', fld('num', () => A().offset, v => A().offset = v, {min: -200, max: 300})),
       row('Rotate labels 90°', fld('check', () => A().rot90, v => A().rot90 = v))),
     grp('Axis title',
-      row('Title (= column name)', fld('text', () => P.names[nm], v => P.names[nm] = v.trim())),
+      row('Title', nameField(() => P.axes[k].title, v => P.axes[k].title = v)),
       row('Show titles (both axes)', fld('check', () => P.titles.show, v => P.titles.show = v)),
       row('Font (px)', fld('int', () => P.titles.font, v => P.titles.font = v, {min: 6, max: 60})),
       row('Rotation: ' + normRot(P.titles[k].rot) + '°', el('button', {textContent: 'Rotate', title: 'Rotate the title 90° clockwise (0° → 90° → 180° → 270° → 0°)', onclick: () => commit(() => { P.titles[k].rot = (normRot(P.titles[k].rot) + 90) % 360; })})),
@@ -2049,6 +2071,40 @@ function sideRow(label, key, horiz) {
   pct.addEventListener('change', apply);
   pct.addEventListener('input', () => { pct.value = pct.value.replace(/,/g, '.'); });
   return el('div', {className: 'fr3'}, el('label', {textContent: label}), px, el('span', {style: 'display:flex;gap:3px;align-items:center'}, pct, el('span', {textContent: '%'})));
+}
+/* Format pattern of a precision: the column letter, then "." and as many letters as there are digits: 2 → x.xx, 4 → y.yyyy; 0 → x (no point); X' → x'.xx */
+function precPattern(k, n) {
+  const ch = k.charAt(0), base = (k === 'xr' || k === 'yr') ? ch + "'" : ch;
+  n = Math.max(0, Math.min(15, n | 0));
+  return n > 0 ? base + '.' + ch.repeat(n) : base;
+}
+/* one row of "Precision, digits": [label] [pattern] [input]; the pattern follows the typed value at once when it is valid (0…15) and the stored value otherwise */
+function precRow(k, lab) {
+  const inp = fld('int', () => P.tableDec[k], v => P.tableDec[k] = v, {min: 0, max: 15});
+  const pat = el('span', {className: 'prPat', textContent: precPattern(k, P.tableDec[k]), title: 'Format of the column ' + lab + ': digits after the decimal point'});
+  const show = n => { pat.textContent = precPattern(k, n); };
+  inp.addEventListener('input', () => { const v = parseNum(inp.value); show(Number.isInteger(v) && v >= 0 && v <= 15 ? v : P.tableDec[k]); });
+  inp.addEventListener('blur', () => show(P.tableDec[k]));
+  return el('div', {className: 'fr frp'}, el('label', {textContent: lab}), pat, inp);
+}
+/* ---------- Table element (spec 11.10): default column names (+ Apply to all series) and the four precisions ---------- */
+function tablePane() {
+  const nSer = P.series.length;
+  const applyB = el('button', {textContent: 'Apply to all series', disabled: !nSer,
+    title: 'Write these four names into every series of the project (overwrites their column names)',
+    onclick: () => {
+      if (!ask('Overwrite column names in all ' + P.series.length + ' series?')) return;
+      commit(() => { for (const x of P.series) x.names = {x: P.names.x, y: P.names.y, xr: P.names.xr, yr: P.names.yr}; });
+      msg('Column names written into ' + P.series.length + ' series');
+    }});
+  return [
+    grp('Column names',
+      ...COL_KEYS.map(([k, lab]) => row(lab, nameField(() => P.names[k], v => P.names[k] = v))),
+      row('', applyB),
+      el('div', {className: 'small', textContent: 'Defaults for new series. To rewrite existing series, press Apply to all series'})),
+    grp('Precision, digits',
+      ...COL_KEYS.map(([k, lab]) => precRow(k, lab)),
+      el('div', {className: 'small', textContent: 'Digits after the decimal point in the table, Ctrl+C and export. Stored values are not rounded'}))];
 }
 /* ---------- Series element: list of series + settings of the active one (spec 8.3, 8.6) ---------- */
 function refreshSerList() {
@@ -2120,12 +2176,17 @@ function seriesPane() {
         row('Type', typeField(() => S().mltype, v => S().mltype = v))),
       warn);
   }
-  out.push(grp('Table / export precision (all series)',
-    row('X decimals', fld('int', () => P.tableDec.x, v => P.tableDec.x = v, {min: 0, max: 15})),
-    row('Y decimals', fld('int', () => P.tableDec.y, v => P.tableDec.y = v, {min: 0, max: 15}))));
+  if (s) {                         // Column names of THIS series (spec 8.2): last group of the Series element; the precision group moved to Format > Table
+    const S = activeSeries;
+    out.push(grp('Column names',
+      ...COL_KEYS.map(([k, lab]) => row(lab, nameField(() => sNames(S())[k], v => { if (!S().names) S().names = sNames(S()); S().names[k] = v; }))),
+      row('', el('button', {textContent: 'Defaults', title: 'Copy the default column names from Format → Table into this series',
+        onclick: () => commit(() => { S().names = {x: P.names.x, y: P.names.y, xr: P.names.xr, yr: P.names.yr}; })})),
+      el('div', {className: 'small', textContent: 'Column names of this series: table headers, export and formulas. Axis titles are set in Horizontal / Vertical Axis.'})));
+  }
   return out;
 }
-const FMT_ELEMS = ['Horizontal Axis', 'Vertical Axis', 'Grid', 'Plot Area', 'Series', 'Image'];
+const FMT_ELEMS = ['Horizontal Axis', 'Vertical Axis', 'Grid', 'Plot Area', 'Series', 'Table', 'Image'];
 function buildFmt() {
   const sel = $('#fmtSel'), body = $('#fmtBody');
   if (!FMT_ELEMS.includes(fmtCur)) fmtCur = fmtCur.startsWith('Series') ? 'Series' : 'Horizontal Axis';
@@ -2156,6 +2217,7 @@ function buildFmt() {
     row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => {P.titles.plot.dx = 0; P.titles.plot.dy = -18;})}))),
     grp('Display', row('Hide image in Grid mode', viewCheck('hideImageInGrid'))));
   else if (fmtCur === 'Series') { add(seriesPane()); refreshSerList(); }
+  else if (fmtCur === 'Table') add(tablePane());
   else if (fmtCur === 'Image') {
     const T = () => P.imgT, bb = imgBBox();
     const minW = bb ? bb.maxX - bb.minX : 1, minH = bb ? bb.maxY - bb.minY : 1;
@@ -2421,7 +2483,7 @@ function updateStatus(s, val) {
   $('#stMode').textContent = 'Mode: ' + ({image: 'Image', grid: 'Grid', digitize: 'Digitize', process: 'Process'})[mode];
   if (s) {
     const v = val || s2v(s.x, s.y);
-    $('#stXY').textContent = (P.names.x + ' = ' + fmt(v.x, Math.max(P.tableDec.x, 2)) + ',  ' + P.names.y + ' = ' + fmt(v.y, Math.max(P.tableDec.y, 2)));
+    $('#stXY').textContent = (P.axes.x.title + ' = ' + fmt(v.x, Math.max(P.tableDec.x, 2)) + ',  ' + P.axes.y.title + ' = ' + fmt(v.y, Math.max(P.tableDec.y, 2)));
   }
   $('#stZoom').textContent = 'Zoom ' + Math.round(view.zoom * 100) + '%';
   if (document.activeElement !== $('#zoomIn')) $('#zoomIn').value = Math.round(view.zoom * 100) + '%';
@@ -2660,13 +2722,29 @@ async function projectFromText(txt, name) {
   if (o.plotFill === undefined) o.plotFill = '#ffffff00';
   if (!o.titles) o.titles = {...base.titles};
   if (!o.titles.plot) o.titles.plot = {...base.titles.plot};
+  /* v2.2.0 migration (spec 12.2): the former common names become (1) the defaults in Format > Table, (2) the axis titles, (3) a copy in every series;
+     the precision of X' / Y' takes the values of X / Y. Missing fields of any older project are filled the same way. */
+  o.names = {...base.names, ...(o.names || {})};
+  const td = o.tableDec || {}, tdn = (v, d) => (Number.isInteger(v) && v >= 0 && v <= 15) ? v : d;
+  const tx = tdn(td.x, base.tableDec.x), ty = tdn(td.y, base.tableDec.y);
+  o.tableDec = {x: tx, y: ty, xr: tdn(td.xr, tx), yr: tdn(td.yr, ty)};
+  for (const k of ['x', 'y']) {
+    const has = o.axes[k] && typeof o.axes[k].title === 'string' && o.axes[k].title.trim() !== '';
+    o._axT = o._axT || {}; o._axT[k] = has ? o.axes[k].title : o.names[k];
+  }
+  for (const sr of o.series) {
+    const n = sr.names || {};
+    sr.names = {x: n.x || o.names.x, y: n.y || o.names.y, xr: n.xr || o.names.xr, yr: n.yr || o.names.yr};
+  }
   for (const k of ['x', 'y']) {
     o.axes[k] = {
       ...base.axes[k],
       ...(o.axes[k] || {})
     };
     if (o.axes[k].titleBg === undefined) o.axes[k].titleBg = '#ffffff';
-    if (o.axes[k].titleBgNone === undefined) o.axes[k].titleBgNone = false;}
+    if (o.axes[k].titleBgNone === undefined) o.axes[k].titleBgNone = false;
+    o.axes[k].title = o._axT[k];}
+  delete o._axT;
   for (const k of ['x', 'y']) { if (!o.titles[k]) o.titles[k] = {...base.titles[k]}; o.titles[k].rot = normRot(o.titles[k].rot); }   // axis-title rotation (0/90/180/270): explicit in the project
   const old = versionLess(o.version, '1.7');
   const old18 = versionLess(o.version, '1.8');
@@ -2908,11 +2986,11 @@ function exportText(kind) {
     const rows = buildRows(s).filter(complete);     // out-of-range & incomplete excluded
     const rr = s.renorm ? s.renorm.pts.map(r => s.renorm.axis === 'x' ? {x: r.a, y: r.b} : {x: r.b, y: r.a}) : [];
     if (P.ui.rsortDir < 0) rr.reverse();
-    const L = [q(s.title), [P.names.x, P.names.y, P.names.xr, P.names.yr].map(q).join(sep)];
+    const NM = sNames(s), L = [q(s.title), [NM.x, NM.y, NM.xr, NM.yr].map(q).join(sep)];
     const n = Math.max(rows.length, rr.length);
     for (let i = 0; i < n; i++) {
       const p = rows[i], r = rr[i];
-      L.push([p ? fmt(p.x, P.tableDec.x) : '', p ? fmt(p.y, P.tableDec.y) : '', r ? fmt(r.x, P.tableDec.x) : '', r ? fmt(r.y, P.tableDec.y) : ''].join(sep));
+      L.push([p ? fmt(p.x, P.tableDec.x) : '', p ? fmt(p.y, P.tableDec.y) : '', r ? fmt(r.x, P.tableDec.xr) : '', r ? fmt(r.y, P.tableDec.yr) : ''].join(sep));
     }
     blocks.push(L.join('\r\n'));
   }
@@ -3685,7 +3763,8 @@ function textFormula(s, m) {
   });
   let t = `${fnN}(${argN}) = ` + terms.join('\n   + ');
   if (m.forceZero) t += '\n   - ' + num(f0Value(s, m)) + '      [F(x0), x0 = ' + full(m.x0) + ']';
-  return t + `\n\n${fnN} = ${m.dir === 'xy' ? P.names.x : P.names.y},  ${argN} = ${m.dir === 'xy' ? P.names.y : P.names.x}`;
+  const NMs = sNames(s);
+  return t + `\n\n${fnN} = ${m.dir === 'xy' ? NMs.x : NMs.y},  ${argN} = ${m.dir === 'xy' ? NMs.y : NMs.x}`;
 }
 function cellAddr(t) { const m = /^\s*([A-Za-z]{1,3})(\d+)\s*$/.exec(t); if (!m) return null; let c = 0; for (const ch of m[1].toUpperCase()) c = c * 26 + ch.charCodeAt(0) - 64; return {c, r: +m[2]}; }
 function colName(c) { let s = ''; while (c > 0) { const k = (c - 1) % 26; s = String.fromCharCode(65 + k) + s; c = Math.floor((c - 1) / 26); } return s; }
@@ -4004,9 +4083,10 @@ function ddInput(get, onCommit, opt = {}) {
   });
   return e;
 }
-function argFnNames(m) {
+function argFnNames(m, s) {              // names of the argument and the function: column names of the ACTIVE series (spec 8.2, 16.14)
   const clean = (t, d) => { t = String(t || '').split(',')[0].trim(); return t || d; };
-  const X = clean(P.names.x, 'x'), Y = clean(P.names.y, 'y');
+  const NMs = sNames(s || activeSeries());
+  const X = clean(NMs.x, 'x'), Y = clean(NMs.y, 'y');
   return m.dir === 'xy' ? {arg: Y, fn: X} : {arg: X, fn: Y};
 }
 function refreshFitWin() {
@@ -4311,7 +4391,7 @@ function mathAst(a, ctxm) {
 function mline(...kids) { const d = el('div', {className: 'mline'}); kids.forEach(k => d.append(typeof k === 'string' ? mt('', k) : k)); return d; }
 function mathView(s, m, values) {
   const cc = modelCompiled(m); if (cc.some(c => !c.ok)) throw new Error('component formula');
-  const nm = argFnNames(m), V = pvals(m), N = m.comps.length, ctxm = {arg: nm.arg, values, V};
+  const nm = argFnNames(m, s), V = pvals(m), N = m.comps.length, ctxm = {arg: nm.arg, values, V};
   const X = () => ident(nm.arg), FX = (f, i) => mrow(ident(f + (i !== undefined ? String(i) : '')), mpar(X()));
   const lines = [];
   // y = Σ w_k f_k
