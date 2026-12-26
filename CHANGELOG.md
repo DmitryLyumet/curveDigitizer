@@ -10,6 +10,30 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## [Application [1.9.3] - 2026-12-26
+
+### Added
+- **Recent Projects Menu (`File → Open Recent`):**
+  - Added an **Open Recent** section in the `File` menu displaying up to **10** recently opened or saved projects (`filename — date & time`, deduplicated) with one-click opening and a **Clear Recent** action [0.1.13].
+  - Persists `FileSystemFileHandle` entries locally in browser `IndexedDB` (`CurveDigitizer_recent_v1`), handling browser session permission prompts and automatically removing moved or deleted files [0.1.13].
+- **Persistent Dialog Directories:**
+  - Configured File System Access API pickers (`DLG_ID`) to remember the last used folder independently for **projects** (`Open Project`, `Save Project As`), **images** (`Open Image`), and **exports** (`TXT`/`CSV`) [0.1.13].
+
+## [Requirements 1.9.3] - 2026-12-26
+
+### Added
+- **Axis Title Rotation (`Format → Horizontal Axis / Vertical Axis`):**
+  - Added a **Rotate** button (`Rotation: N°`) under `Axis title` to cycle each axis title clockwise by 90° (`0° → 90° → 180° → 270° → 0°`) around its text center [0.1.15].
+  - Updated Grid-mode selection and hitboxes to adapt dynamically to rotated text dimensions, preserved the rotation angle when clicking **Reset position**, and saved `rot` in the project JSON [0.1.15].
+- **Recent Projects Menu (`File → Open Recent`):**
+  - Added an **Open Recent** section in the `File` menu listing up to **10** recently opened or saved projects (`filename — date & time`, deduplicated) with one-click opening and a **Clear Recent** action [0.1.15].
+  - Persists `FileSystemFileHandle` references locally in browser `IndexedDB`, with permission prompts on browser restart and automatic cleanup for moved or deleted files [0.1.15].
+- **Persistent Dialog Directories:**
+  - Configured file pickers to remember the last used folder independently for **projects** (`Open Project`, `Save Project As`), **images** (`Open Image`), and **exports** (`TXT`/`CSV`) [0.1.15].
+
+### Changed
+- **Default Axis Title Orientation:** Both X and Y axis titles now default to horizontal (`0°`) instead of rotating the vertical axis title by default [0.1.15].
+
 ## [Application [1.9.2] - 2026-12-26
 
 ### Added
