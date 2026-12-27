@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.0';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.1';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -344,12 +344,13 @@ function defAxis(min, max, major) {
 /* ===== Metadata of the source (spec 12.5): six optional strings in the project file, section "metadata" (second after "version") =====
    [key, label in the dialog, grey hint in the dialog (an example; it is NOT stored)] */
 const META_FIELDS = [
-  ['sourcePublisher', 'Source Publisher', 'Manufacturer'],
-  ['sourceDocument', 'Source Document', 'Datasheet'],
-  ['sourceUrl', 'Source URL', 'URL of the original Document'],
-  ['sourcePage', 'Source Page', 'Page #'],
-  ['sourceFigure', 'Source Figure', 'Figure #'],
-  ['digitizedBy', 'Digitization By', 'Author'],
+   ['sourcePublisher', 'Source Publisher', 'Manufacturer']
+  ,['sourceDocument', 'Source Document', 'Datasheet']
+  ,['sourceUrl', 'Source URL', 'URL of the original Document']
+  ,['sourcePage', 'Source Page', 'Page']
+  ,['sourceFigure', 'Source Figure', 'Figure']
+  ,['digitizedBy', 'Digitization By', 'Author']
+];
 const META_MAXLEN = 2000;
 function metaDefault() { const m = {}; for (const [k] of META_FIELDS) m[k] = ''; return m; }
 function normMeta(m) {                // anything but a string becomes an empty field; unknown keys are dropped; very long text is cut
@@ -370,7 +371,8 @@ function defaultProject() {
     plotFill: '#ffffff00',
     names: {x: 'X', y: 'Y', xr: "X'", yr: "Y'"},        // DEFAULT column names for new series (Format > Table, spec 8.2 / 11.10)
     titles: {show: true, font: 14, x: {dx: 0, dy: 62, rot: 0}, y: {dx: -78, dy: 0, rot: 0}, 
-        plot: {text: 'Chart', show: true, font: 14, bg: '#ffffff', bgNone: false, rot: 0, dx: 0, dy: -18}
+        plot: {text: 'Chart', show: true, font: 14, bg: '#ffffff', bgNone: false, rot: 0, dx: 0, dy: -18},
+        curves: {on: true, all: true}      // "Show curve names" (spec 7.13): a new project shows the names of all curves
     }, // rot: 0 = horizontal; 90 / 180 / 270 = rotated clockwise (cyclic)
     tableDec: {x: 2, y: 4, xr: 2, yr: 4},      // four independent precisions of the columns X, Y, X', Y' (Format > Table, spec 11.10)
     series: [], nextId: 1,
@@ -405,15 +407,44 @@ function normLbl(l, showDefault) {
   return {show: typeof l.show === 'boolean' ? l.show : d.show, font: fi, bg: typeof l.bg === 'string' && l.bg ? l.bg : d.bg, bgNone: !!l.bgNone, rot: normRot(l.rot), dx: hasPos ? l.dx : null, dy: hasPos ? l.dy : null};
 }
 const lblOf = s => s.lbl || serLblDefault(false);
+/* The switch P.titles.curves = {on, all} stands over the individual flags s.lbl.show (the user's own selection):
+   - on:  the names are drawn.  all: "all names" (the individual flags are ignored) — it is chosen when the switch is turned on and no name was selected;
+   - turning ON : no series has Show → ALL names (all = true); some series have Show → only THOSE names (all = false);
+   - turning OFF: all names are hidden; the individual flags stay as they are, so the next turning ON starts from the same rules;
+   - a change of one Show while "all" is active turns "all" into an explicit selection (every series Show = true) and then applies the change. */
+function normCurves(c) { const on = !!(c && c.on); return {on, all: on && !!(c && c.all)}; }
+function anyNameSelected() { return P.series.some(x => x.lbl && x.lbl.show); }
+function curveNamesOn() { const c = P.titles && P.titles.curves; return !!(c && c.on); }
+function nameShown(s) {                // is the name of this series to be drawn (the series / line visibility is checked by the caller)
+  const L = s.lbl, c = P.titles && P.titles.curves; if (!L) return false;
+  if (!c) return !!L.show;
+  return !!c.on && (!!c.all || !!L.show);
+}
+function curveShowFlag(s) { const c = P.titles && P.titles.curves; return (c && c.on && c.all) ? true : !!(s.lbl && s.lbl.show); }      // what the Show check box of the series shows
+function setCurveNames(on) {
+  const c = P.titles.curves = normCurves(P.titles.curves);
+  if (on) { c.all = !anyNameSelected(); c.on = true; } else { c.on = false; c.all = false; }
+}
+function setSeriesNameShow(s, v) {
+  const c = P.titles.curves;
+  if (c && c.on && c.all) { for (const x of P.series) { if (!x.lbl) x.lbl = serLblDefault(false); x.lbl.show = true; } c.all = false; }
+  if (!s.lbl) s.lbl = serLblDefault(false);
+  s.lbl.show = !!v;
+}
+function newSeriesShowDefault() { return anyNameSelected(); }        // a new series joins an existing selection; with no selection it is covered by "all" and must not create one
 function serLabelMetrics(s) {
   const L = lblOf(s), font = L.font || 14;
-  ctx.save(); ctx.font = 'bold ' + font + 'px Arial';
-  const w0 = Math.max(24, ctx.measureText(String(s.title)).width + 10);
-  ctx.restore();
+  const w0 = Math.max(24, textW('bold ' + font + 'px Arial', String(s.title)) + 10);
   const h0 = Math.max(20, font * 1.25 + 6);
   return normRot(L.rot) % 180 === 90 ? {w: h0, h: w0} : {w: w0, h: h0};
 }
-function serEndScreen(s) {             // screen position of the END of the curve (last in-range point along the connection axis), with drags applied
+const _end = new Map(); let _endE = -1;
+function serEndScreen(s) {             // cached for one epoch
+  if (_endE !== geomEpoch) { _end.clear(); _endE = geomEpoch; }
+  if (_end.has(s.id)) return _end.get(s.id);
+  const r = serEndScreen0(s); _end.set(s.id, r); return r;
+}
+function serEndScreen0(s) {            // screen position of the END of the curve (last in-range point along the connection axis), with drags applied
   const pts = [];
   for (const p of s.points) { if (!complete(p)) continue; const v = ptVal(s, p); if (inAx(v.x, P.axes.x) && inAx(v.y, P.axes.y)) pts.push({x: v.x, y: v.y}); }
   if (!pts.length) return null;
@@ -421,7 +452,7 @@ function serEndScreen(s) {             // screen position of the END of the curv
 }
 function serLabelBox(s) {              // null when the name is not shown (spec 7.13)
   const L = s.lbl;
-  if (!L || !L.show || !s.visible || s.lshow === false || gridHidden()) return null;
+  if (!L || !nameShown(s) || !s.visible || s.lshow === false || gridHidden()) return null;
   const a = serEndScreen(s); if (!a) return null;
   const m = serLabelMetrics(s), z = view.zoom, auto = !(Number.isFinite(L.dx) && Number.isFinite(L.dy));
   return {x: auto ? a.x + 8 + m.w / 2 : a.x + L.dx * z, y: auto ? a.y : a.y + L.dy * z, w: m.w, h: m.h, anchor: a};
@@ -440,7 +471,7 @@ function drawSeriesLabels() {
     ctx.save();
     ctx.font = 'bold ' + (L.font || 14) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.translate(b.x, b.y); ctx.rotate(normRot(L.rot) * Math.PI / 180);
-    const w = b.w, h = b.h;
+    const turned = normRot(L.rot) % 180 === 90, w = turned ? b.h : b.w, h = turned ? b.w : b.h;       // b.w / b.h are the SCREEN sizes (swapped for 90° / 270°); the rectangle is drawn in the turned system
     if (!L.bgNone) { ctx.fillStyle = L.bg || '#ffffff'; ctx.fillRect(-w / 2, -h / 2, w, h); }
     ctx.fillStyle = '#111'; ctx.fillText(String(s.title), 0, 0);
     ctx.restore();
@@ -459,7 +490,7 @@ function newSeries(title) {
   let n = P.series.length + 1; while (P.series.some(s => s.title === 'Series ' + n)) n++;
   return {id, title: title || ('Series ' + n), color, lw: 1, ltype: 'solid', pd: 5, pcolor: color,
     lshow: true, rlw: 1, rltype: 'dash', rshow: true, rsame: true, rcolor: color, mlw: 1, mltype: 'dot', mshow: true, msame: true, mcolor: color,
-    visible: true, locked: false, connAxis: 'x', points: [], renorm: null, model: null, names: nm, lbl: serLblDefault(true)};
+    visible: true, locked: false, connAxis: 'x', points: [], renorm: null, model: null, names: nm, lbl: serLblDefault(newSeriesShowDefault())};
 }
 function uid() { return P.nextId++; }
 function rColor(s) { return s.rsame === false ? (s.rcolor || s.color) : s.color; }
@@ -742,7 +773,8 @@ function transformedImage() {
 /* ===================== Rendering ===================== */
 const cv = $('#cv'); const ctx = cv.getContext('2d');
 let rafPending = false;
-function render() { if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; draw(); }); } }
+let geomEpoch = 0;                   // bumped by every change of the picture (render / draw): the geometry of the labels is valid for one epoch
+function render() { geomEpoch++; if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; draw(); }); } }
 function dashOf(type, w) {
   const k = Math.max(1, w);
   return type === 'dash' ? [7 * k, 4 * k] : type === 'dot' ? [1.2 * k, 2.8 * k] : type === 'dash-dot' ? [7 * k, 3 * k, 1.2 * k, 3 * k] : [];
@@ -758,16 +790,26 @@ function frameS() { const a = c2s(P.frame.l, P.frame.t), b = c2s(P.frame.r, P.fr
    (middle of the frame side / end of the curve) and is multiplied by the zoom when shown, so a label keeps its place relative to the drawing
    while zooming and panning. Font sizes do not scale. Axis titles and the plot name have a minimum clearance from the frame / tick labels. */
 const TITLE_GAP = 4;
+/* widths of texts are measured once (a pure function of font + text), not on every mouse move and every frame */
+const _tw = new Map();
+function textW(font, text) {
+  const k = font + '|' + text; let w = _tw.get(k);
+  if (w === undefined) { if (_tw.size > 4000) _tw.clear(); ctx.save(); ctx.font = font; w = ctx.measureText(text).width; ctx.restore(); _tw.set(k, w); }
+  return w;
+}
 const r2 = v => Math.round(v * 100) / 100;
-function tickLabelRects() {            // screen rectangles of the tick labels that are drawn (same geometry as drawGrid)
+let _tlr = {e: -1, v: null};
+function tickLabelRects() {            // cached for one epoch
+  if (_tlr.e === geomEpoch) return _tlr.v;
+  const v = tickLabelRects0(); _tlr = {e: geomEpoch, v}; return v;
+}
+function tickLabelRects0() {           // screen rectangles of the tick labels that are drawn (same geometry as drawGrid)
   const fs = frameS(), ax = P.axes.x, ay = P.axes.y, out = [];
   if (!(ax.max > ax.min) || !(ay.max > ay.min)) return out;
-  ctx.save();
   const add = (a, isX, vals, dec, font) => {
-    ctx.font = font + 'px Arial';
     const h = font * 1.2;
     for (const v of vals) {
-      const q = isX ? v2s(v, ay.min) : v2s(ax.min, v), w = ctx.measureText(fmt(v, dec)).width;
+      const q = isX ? v2s(v, ay.min) : v2s(ax.min, v), w = textW(font + 'px Arial', fmt(v, dec));
       let r;
       if (isX) { const y = fs.b + a.offset; r = a.rot90 ? {x0: q.x - h / 2, x1: q.x + h / 2, y0: y, y1: y + w} : {x0: q.x - w / 2, x1: q.x + w / 2, y0: y, y1: y + h}; }
       else { const x = fs.l - a.offset; r = a.rot90 ? {x0: x - h, x1: x, y0: q.y - w / 2, y1: q.y + w / 2} : {x0: x - w, x1: x, y0: q.y - h / 2, y1: q.y + h / 2}; }
@@ -778,7 +820,6 @@ function tickLabelRects() {            // screen rectangles of the tick labels t
   if (ax.showMajor) add(ax, true, majorVals(ax), ax.decMajor, ax.fontMajor);
   if (ay.showMinor) add(ay, false, minorVals(ay), ay.decMinor, ay.fontMinor);
   if (ay.showMajor) add(ay, false, majorVals(ay), ay.decMajor, ay.fontMajor);
-  ctx.restore();
   return out;
 }
 function tickExtent(which) {           // how far the tick labels of an axis reach beyond the frame (screen px; 0 if there are none)
@@ -829,11 +870,8 @@ function titleRot(which) { const t = P.titles[which]; return normRot(t && t.rot)
 function titleFont() { return 'bold ' + P.titles.font + 'px Arial'; }
 function titleMetrics(which, text) {
   const font = P.titles.font || 14;
-  ctx.save();
-  ctx.font = titleFont();
-  const w = Math.max(24, ctx.measureText(String(text)).width + 10);
+  const w = Math.max(24, textW(titleFont(), String(text)) + 10);
   const h = Math.max(20, font * 1.25 + 6);
-  ctx.restore();
   return normRot(P.titles[which].rot) % 180 === 90
     ? {w: h, h: w}
     : {w, h};
@@ -874,10 +912,7 @@ function plotTitleMetrics() {
   const font = T.font || 14;
   const text = String(T.text || 'Chart');
 
-  ctx.save();
-  ctx.font = 'bold ' + font + 'px Arial';
-  const w0 = Math.max(24, ctx.measureText(text).width + 10);
-  ctx.restore();
+  const w0 = Math.max(24, textW('bold ' + font + 'px Arial', text) + 10);
 
   const h0 = Math.max(20, font * 1.25 + 6);
   const r = normRot(T.rot);
@@ -897,9 +932,9 @@ function drawPlotTitle() {
   ctx.translate(x, y);
   ctx.rotate(normRot(T.rot) * Math.PI / 180);
   const text = String(T.text || 'Chart');
-  const m = plotTitleMetrics();
-  const w = m.w;
-  const h = m.h;
+  const m = plotTitleMetrics(), turned = normRot(T.rot) % 180 === 90;
+  const w = turned ? m.h : m.w;                       // m is the SCREEN size (swapped for 90° / 270°); the rectangle is drawn in the turned system
+  const h = turned ? m.w : m.h;
   if (!T.bgNone) {
     ctx.fillStyle = T.bg || '#ffffff';
     ctx.fillRect(-w / 2, -h / 2, w, h);
@@ -913,6 +948,7 @@ function gridHidden() { return mode === 'image' && P.ui.hideGridInImage; }
 function imageHidden() { return mode === 'grid' && P.ui.hideImageInGrid; }
 let drag = null;     // current drag state (interaction module)
 function draw() {
+  geomEpoch++;                          // a frame never trusts geometry computed before it (render() bumps the epoch too: a mouse move between two frames reuses the cache)
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1512,7 +1548,7 @@ function pasteSeries(v) {
     const src = JSON.parse(JSON.stringify(seriesClipboard));
     const s = newSeries(src.title + ' copy');
     Object.assign(s, {color: src.color, lw: src.lw, ltype: src.ltype, lshow: src.lshow !== false, pd: src.pd, pcolor: src.pcolor, rlw: src.rlw, rltype: src.rltype, rshow: src.rshow, rsame: src.rsame !== false, rcolor: src.rcolor || src.color, mlw: src.mlw, mltype: src.mltype, mshow: src.mshow, msame: src.msame !== false, mcolor: src.mcolor || src.color, connAxis: src.connAxis});
-    s.lbl = src.lbl ? normLbl(src.lbl, true) : serLblDefault(true);      // the curve name is copied with the series (spec 8.8)
+    s.lbl = src.lbl ? normLbl(src.lbl, newSeriesShowDefault()) : serLblDefault(newSeriesShowDefault());      // the curve name is copied with the series (spec 8.8)
     s.names = sNames(src);                                       // a pasted / duplicated series keeps ITS column names (spec 8.8)
     const cp = src.points.filter(complete);
     const start = cp.length ? orderPts(cp, src.connAxis)[0] : null;
@@ -2311,7 +2347,8 @@ function seriesPane() {
   if (s) {                         // Curve name: the title of the series on the graph (spec 7.13)
     const S = activeSeries, LB = () => S().lbl || (S().lbl = serLblDefault(false));
     out.push(grp('Curve name',
-      row('Show', fld('check', () => lblOf(S()).show, v => LB().show = v)),
+      row('Show', fld('check', () => curveShowFlag(S()), v => setSeriesNameShow(S(), v))),
+      ...(curveNamesOn() ? [] : [el('div', {className: 'small', style: 'color:#8a5a00', textContent: 'Curve names are switched off for the whole graph: Format → Plot Area → Display → Show curve names.'})]),
       row('Font size (px)', fld('int', () => lblOf(S()).font, v => LB().font = v, {min: 6, max: 80})),
       row('Background color', colorField(() => lblOf(S()).bg || '#ffffff', v => LB().bg = v, {dis: !!lblOf(S()).bgNone})),
       row('None', fld('check', () => !!lblOf(S()).bgNone, v => LB().bgNone = v)),
@@ -2358,7 +2395,10 @@ function buildFmt() {
     row('Vertical offset (px)', fld('num',() => P.titles.plot.dy === undefined ? -18 : P.titles.plot.dy,v => P.titles.plot.dy = v,{min: -2000, max: 2000})),
     row('Rotation: ' + normRot(P.titles.plot.rot) + '°', el('button', { textContent: 'Rotate', title: 'Rotate 90° clockwise', onclick: () => commit(() => {P.titles.plot.rot =(normRot(P.titles.plot.rot) + 90) % 360;})})),
     row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => {P.titles.plot.dx = 0; P.titles.plot.dy = -18;})}))),
-    grp('Display', row('Hide image in Grid mode', viewCheck('hideImageInGrid'))));
+    grp('Display',
+      row('Hide image in Grid mode', viewCheck('hideImageInGrid')),
+      row('Show axis titles', fld('check', () => !!P.titles.show, v => P.titles.show = v)),
+      row('Show curve names', fld('check', () => curveNamesOn(), v => setCurveNames(v)))));
   else if (fmtCur === 'Series') { add(seriesPane()); refreshSerList(); }
   else if (fmtCur === 'Table') add(tablePane());
   else if (fmtCur === 'Image') {
@@ -2923,6 +2963,7 @@ async function projectFromText(txt, name) {
   let o; try { o = JSON.parse(txt); } catch (e) { alert('Not a valid project file (JSON).'); return; }
   if (!o || !o.axes || !o.imgT || !Array.isArray(o.series)) { alert('Not a Curve Digitizer project.'); return; }
   const base = defaultProject();
+  const hadCurves = !!(o.titles && o.titles.curves && typeof o.titles.curves === 'object');       // BEFORE the missing sections are filled from the defaults (the default has the switch ON)
   for (const k in base) if (o[k] === undefined) o[k] = base[k];
   o.metadata = normMeta(o.metadata);
   for (const k in base.settings) if (o.settings[k] === undefined) o.settings[k] = base.settings[k];
@@ -2961,6 +3002,9 @@ async function projectFromText(txt, name) {
     sr.names = {x: n.x || o.names.x, y: n.y || o.names.y, xr: n.xr || o.names.xr, yr: n.yr || o.names.yr};
     sr.lbl = normLbl(sr.lbl, false);          // v2.2.2 (spec 12.2): the curve name is OFF for series of older projects, ON for new series
   }
+  /* v2.3.1 (spec 12.2): the switch "Show curve names". A project that has it keeps it; an older project gets it so that the drawing does not change:
+     ON only when some series already shows its name (the same names, nothing more), otherwise OFF (then turning it ON shows all names). */
+  o.titles.curves = hadCurves ? normCurves(o.titles.curves) : {on: o.series.some(sr => sr.lbl && sr.lbl.show), all: false};
   for (const k of ['x', 'y']) {
     o.axes[k] = {
       ...base.axes[k],
