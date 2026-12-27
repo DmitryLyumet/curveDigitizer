@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.4';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.5';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -355,7 +355,7 @@ function defAxis(min, max, major) {
     showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false, titleBg: '#ffffff', titleBgNone: false,
     title: ''};      // title: text of the axis title (spec 7.9); defaultProject() sets 'X' / 'Y'
 }
-/* ===== Metadata of the source (spec 12.5): seven optional strings in the project file, section "metadata" (second after "version") =====
+/* ===== Metadata of the source (spec 12.5): eight optional strings in the project file, section "metadata" (second after "version") =====
    [key, label in the dialog, grey hint in the dialog (an example; it is NOT stored)] */
 const META_FIELDS = [
    ['sourcePublisher', 'Source Publisher', 'Manufacturer']
@@ -365,12 +365,14 @@ const META_FIELDS = [
   ,['sourceFigure', 'Source Figure', 'Figure']
   ,['digitizedBy', 'Digitization By', 'Author']
   ,['license', 'License', 'Creative Commons Attribution 4.0 International (CC BY 4.0)']
+  ,['notes', 'Notes', 'Cover note, acknowledgements, any remarks', {multiline: true, max: 20000}]      // free multi-line text
 ];
 const META_MAXLEN = 2000;
+const metaMax = opt => (opt && opt.max) || META_MAXLEN;           // 2000 characters per field, 20000 for the Notes
 function metaDefault() { const m = {}; for (const [k] of META_FIELDS) m[k] = ''; return m; }
 function normMeta(m) {                // anything but a string becomes an empty field; unknown keys are dropped; very long text is cut
   const o = metaDefault(); if (!m || typeof m !== 'object') return o;
-  for (const [k] of META_FIELDS) if (typeof m[k] === 'string') o[k] = m[k].slice(0, META_MAXLEN);
+  for (const [k, , , opt] of META_FIELDS) if (typeof m[k] === 'string') o[k] = m[k].slice(0, metaMax(opt));
   return o;
 }
 function defaultProject() {
@@ -807,11 +809,11 @@ function setLine(st, color) {
 }
 function frameS() { const a = c2s(P.frame.l, P.frame.t), b = c2s(P.frame.r, P.frame.b); return {l: a.x, t: a.y, r: b.x, b: b.y}; }
 /* ===== Anchored labels (spec 7.9, 7.12, 7.13) =====
-   Axis titles and the plot name are ANCHORED to the frame: the stored offset (dx, dy) is in WORKING-AREA px measured from the middle of the frame side
-   and is multiplied by the zoom when shown, so a title keeps its place relative to the drawing while zooming and panning.
-   A CURVE NAME is attached to the END of its curve exactly like its automatic place: the stored offset (dx, dy) of the label centre from the end of
-   the curve is in SCREEN px and does NOT depend on the zoom (the automatic place is the same kind of offset: 8 px + half of the width to the right),
-   so a name dragged by hand moves with the zoom by the very same rule as an automatic one (spec 7.13).
+   AXIS TITLES are attached to the middle of the frame side (X: bottom, Y: left): the stored offset (dx, dy) of the centre of the title is in SCREEN px
+   and does NOT depend on the zoom, exactly like the offset of a curve name from the end of its curve. So a title keeps the same distance from the frame and
+   from the digits while zooming and panning, whether it is at its default place or was dragged by hand (spec 7.9).
+   A CURVE NAME is attached to the END of its curve in the same way (spec 7.13).
+   The PLOT NAME is anchored to the top side of the frame; its offset is in WORKING-AREA px and is multiplied by the zoom when shown (spec 7.12).
    Font sizes do not scale. Axis titles and the plot name have a minimum clearance from the frame / tick labels. */
 const TITLE_GAP = 4;
 /* widths of texts are measured once (a pure function of font + text), not on every mouse move and every frame */
@@ -858,8 +860,8 @@ function hitTickLabel(s) {             // 'x' / 'y' when the screen point lies o
 }
 function axisTitleAnchor(which) { const fs = frameS(); return which === 'x' ? {x: (fs.l + fs.r) / 2, y: fs.b} : {x: fs.l, y: (fs.t + fs.b) / 2}; }
 function axisTitlePos(which, dx, dy) {  // screen position of the CENTRE of an axis title for the offsets dx, dy (working-area px)
-  const a = axisTitleAnchor(which), z = view.zoom, m = titleMetrics(which, P.axes[which].title), ext = tickExtent(which);
-  let x = a.x + dx * z, y = a.y + dy * z;
+  const a = axisTitleAnchor(which), m = titleMetrics(which, P.axes[which].title), ext = tickExtent(which);
+  let x = a.x + dx, y = a.y + dy;                     // dx, dy: SCREEN px from the anchor (not multiplied by the zoom)
   if (which === 'x') { if (dy >= 0) y = Math.max(y, a.y + ext + TITLE_GAP + m.h / 2); }          // on the outer side: not closer than the tick labels
   else if (dx <= 0) x = Math.min(x, a.x - ext - TITLE_GAP - m.w / 2);
   return {x, y};
@@ -868,9 +870,9 @@ function titleBoxes() {
   const T = P.titles;
   return {x: axisTitlePos('x', T.x.dx, T.x.dy), y: axisTitlePos('y', T.y.dx, T.y.dy)};
 }
-function setAxisTitleOffset(which, dx, dy) {      // stores the offsets after the clearance has been applied
-  const a = axisTitleAnchor(which), p = axisTitlePos(which, dx, dy), z = view.zoom;
-  P.titles[which].dx = r2((p.x - a.x) / z); P.titles[which].dy = r2((p.y - a.y) / z);
+function setAxisTitleOffset(which, dx, dy) {      // stores the offsets (screen px) after the clearance has been applied
+  const a = axisTitleAnchor(which), p = axisTitlePos(which, dx, dy);
+  P.titles[which].dx = r2(p.x - a.x); P.titles[which].dy = r2(p.y - a.y);
 }
 function plotTitleAnchor() { const fs = frameS(); return {x: (fs.l + fs.r) / 2, y: fs.t}; }
 function plotTitlePos(dx, dy) {
@@ -1389,8 +1391,8 @@ cv.addEventListener('mousedown', e => {
     }
     const tt = hitTitle(s);
     if (tt) {
-      const a = axisTitleAnchor(tt), p = titleBoxes()[tt], z = view.zoom; beginOp();
-      drag = {kind: 'title', which: tt, sx: s.x, sy: s.y, dx0: (p.x - a.x) / z, dy0: (p.y - a.y) / z};
+      const a = axisTitleAnchor(tt), p = titleBoxes()[tt]; beginOp();
+      drag = {kind: 'title', which: tt, sx: s.x, sy: s.y, dx0: p.x - a.x, dy0: p.y - a.y};          // screen px from the anchor
       return;
     }
     const h = hitGridHandle(s) || (inFrame(s) ? 'move' : null);
@@ -1431,7 +1433,7 @@ window.addEventListener('mousemove', e => {
   }
   if (k === 'series') { const v = s2v(s.x, s.y); drag.dv = {x: v.x - drag.v0.x, y: v.y - drag.v0.y}; updateStatus(s); render(); return; }
   if (k === 'click') { if (Math.hypot(s.x - drag.sx, s.y - drag.sy) > 3) drag.moved = true; return; }
-  if (k === 'title') { const z = view.zoom; setAxisTitleOffset(drag.which, drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return; }
+  if (k === 'title') { setAxisTitleOffset(drag.which, drag.dx0 + (s.x - drag.sx), drag.dy0 + (s.y - drag.sy)); renderDrag(); return; }
   if (k === 'plotTitle') { const z = view.zoom; setPlotTitleOffset(drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return; }
   if (k === 'serLabel') {
     if (!drag.moved && Math.hypot(s.x - drag.sx, s.y - drag.sy) < 1) return;        // a click without movement changes nothing
@@ -2295,7 +2297,7 @@ function axisPane(k) {
       row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { const r = normRot(P.titles[k].rot); P.titles[k] = k === 'x' ? {dx: 0, dy: 62, rot: r} : {dx: -78, dy: 0, rot: r}; })})),
       row('Background color', colorField(() => A().titleBg || '#ffffff', v => A().titleBg = v, {dis: !!A().titleBgNone} )),
       row('None', fld( 'check', () => !!A().titleBgNone, v => A().titleBgNone = v)),
-      el('div', {className: 'small', textContent: 'Each press of "Rotate" turns the title by 90° clockwise (0° → 90° → 180° → 270° → 0°). Drag the title with the mouse in Grid mode. The title is anchored to the middle of the frame side: it keeps its place relative to the drawing when you zoom or pan, and never comes closer than the tick labels. Its position and rotation are saved in the project. "Reset position" keeps the rotation.'})),
+      el('div', {className: 'small', textContent: 'Each press of "Rotate" turns the title by 90° clockwise (0° → 90° → 180° → 270° → 0°). Drag the title with the mouse in Grid mode. The title is attached to the middle of the frame side and keeps the same distance from it (in screen pixels) when you zoom or pan; it never comes closer than the tick labels. Its position and rotation are saved in the project. "Reset position" keeps the rotation.'})),
     lineGroup('Axis line', () => P.grid[k === 'x' ? 'axisX' : 'axisY'])];
 }
 /* Plot Area: px and % of the working area (spec 7.3) */
@@ -2970,15 +2972,17 @@ async function saveImage() {            // saves the WHOLE WORKING AREA: the pic
 function metadataDialog() {
   closeMenus();
   const M = P.metadata || metaDefault();
-  const ins = META_FIELDS.map(([k, label, hint]) => el('input', {type: 'text', value: M[k] || '', placeholder: hint, maxLength: META_MAXLEN, spellcheck: false, title: label}));
-  const body = el('div', {style: 'width:820px'}, ...META_FIELDS.map(([k, label], i) => row(label, ins[i])),
+  const ins = META_FIELDS.map(([k, label, hint, opt]) => (opt && opt.multiline)
+    ? el('textarea', {value: M[k] || '', placeholder: hint, maxLength: metaMax(opt), rows: 6, title: label, style: 'width:100%;font:inherit;padding:2px 4px;resize:vertical'})        // Enter = a new line (it does not press OK)
+    : el('input', {type: 'text', value: M[k] || '', placeholder: hint, maxLength: metaMax(opt), spellcheck: false, title: label}));
+  const body = el('div', {style: 'width:820px'}, ...META_FIELDS.map(([k, label, , opt], i) => { const r = row(label, ins[i]); if (opt && opt.multiline) r.style.alignItems = 'start'; return r; }),
     el('div', {className: 'small', textContent: 'All fields are optional. They are saved in the project file (section "metadata") and are not exported to TXT / CSV.'}));
   let okBtn = null;
   const dlg = modal('Metadata', body, [{t: 'OK', f: () => {
-    commit(() => { const m = {}; META_FIELDS.forEach(([k], i) => { m[k] = ins[i].value.trim().slice(0, META_MAXLEN); }); P.metadata = m; });
+    commit(() => { const m = {}; META_FIELDS.forEach(([k, , , opt], i) => { m[k] = ins[i].value.trim().slice(0, metaMax(opt)); }); P.metadata = m; });
   }}, {t: 'Cancel'}]);
   okBtn = dlg.dlg.querySelector('.ft button');
-  for (const i of ins) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click(); } });
+  for (const i of ins) if (i.tagName === 'INPUT') i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click(); } });
   ins[0].focus();
 }
 /* ===== File dialogs remember their folders (spec 12.2.1) =====
