@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.2.2';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.0';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -341,9 +341,25 @@ function defAxis(min, max, major) {
     showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false, titleBg: '#ffffff', titleBgNone: false,
     title: ''};      // title: text of the axis title (spec 7.9); defaultProject() sets 'X' / 'Y'
 }
+/* ===== Metadata of the source (spec 12.5): six optional strings in the project file, section "metadata" (second after "version") =====
+   [key, label in the dialog, grey hint in the dialog (an example; it is NOT stored)] */
+const META_FIELDS = [
+  ['sourcePublisher', 'Source Publisher', 'Manufacturer'],
+  ['sourceDocument', 'Source Document', 'Datasheet'],
+  ['sourceUrl', 'Source URL', 'URL of the original Document'],
+  ['sourcePage', 'Source Page', 'Page #'],
+  ['sourceFigure', 'Source Figure', 'Figure #'],
+  ['digitizedBy', 'Digitization By', 'Author'],
+const META_MAXLEN = 2000;
+function metaDefault() { const m = {}; for (const [k] of META_FIELDS) m[k] = ''; return m; }
+function normMeta(m) {                // anything but a string becomes an empty field; unknown keys are dropped; very long text is cut
+  const o = metaDefault(); if (!m || typeof m !== 'object') return o;
+  for (const [k] of META_FIELDS) if (typeof m[k] === 'string') o[k] = m[k].slice(0, META_MAXLEN);
+  return o;
+}
 function defaultProject() {
   return {
-    version: APP_VERSION, imageId: null,
+    version: APP_VERSION, metadata: metaDefault(), imageId: null,
     imgT: {angle: 0, sx: 100, sy: 100, separate: false, W: 1000, H: 700, left: 0, top: 0, transp: 0},
     axes: {x: Object.assign(defAxis(0, 100, 10), {title: 'X'}), y: Object.assign(defAxis(0, 100, 10), {title: 'Y'})},
     minorList: [5, 10, 12.5, 20, 25, 50],
@@ -644,7 +660,7 @@ function transformKeepCenter(fn) {
 }
 function shiftContent(dx, dy) {   // shift image AND grid together by integer px (working-area resize)
   dx = Math.round(dx); dy = Math.round(dy);
-  const t = P.imgT; t.left += dx; t.top += dy;
+  const t = P.imgT; if (curImg()) { t.left += dx; t.top += dy; }          // without an image there is no image position to keep
   const f = P.frame; f.l += dx; f.r += dx; f.t += dy; f.b += dy;
 }
 function ensureCanvasFits() {     // working area grows (never shrinks automatically); screen does not jump
@@ -1104,8 +1120,9 @@ function canEditPoints(quiet) { if (mode === 'digitize') return true; if (!quiet
 function setHide(key, v) { P.ui[key] = v; setDirty(); updateHideBtn(); render(); buildMenus(); if (fmtCur === 'Image' || fmtCur === 'Plot Area') buildFmt(); }
 function updateHideBtn() {
   const b = $('#bHide');
+  b.disabled = false;
   if (mode === 'image') { b.style.display = ''; b.textContent = 'Hide Grid'; b.classList.toggle('on', !!P.ui.hideGridInImage); b.title = 'Hide grid while adjusting the image'; }
-  else if (mode === 'grid') { b.style.display = ''; b.textContent = 'Hide Image'; b.classList.toggle('on', !!P.ui.hideImageInGrid); b.title = 'Hide image while adjusting the grid'; }
+  else if (mode === 'grid') { b.style.display = ''; b.textContent = 'Hide Image'; b.classList.toggle('on', !!P.ui.hideImageInGrid); b.title = curImg() ? 'Hide image while adjusting the grid' : 'There is no image in the project'; b.disabled = !curImg(); }
   else b.style.display = 'none';
 }
 $('#bHide').onclick = () => { if (mode === 'image') setHide('hideGridInImage', !P.ui.hideGridInImage); else if (mode === 'grid') setHide('hideImageInGrid', !P.ui.hideImageInGrid); };
@@ -2349,7 +2366,7 @@ function buildFmt() {
     const minW = bb ? bb.maxX - bb.minX : 1, minH = bb ? bb.maxY - bb.minY : 1;
     const cw = el('input', {type: 'text', value: String(T().W)}), ch = el('input', {type: 'text', value: String(T().H)});
     const an = el('select'); ['TL', 'T', 'TR', 'L', 'C', 'R', 'BL', 'B', 'BR'].forEach(a => an.append(el('option', {value: a, textContent: a}))); an.value = 'C';
-    const hint = el('div', {className: 'small', textContent: 'Minimum (image size): ' + minW + ' × ' + minH + ' px. The image is never cropped.'});
+    const hint = el('div', {className: 'small', textContent: bb ? 'Minimum (image size): ' + minW + ' × ' + minH + ' px. The image is never cropped.' : 'There is no image in the project: the working area can have any size.'});
     const applyCanvas = () => {
       cw.classList.remove('bad'); ch.classList.remove('bad');
       const w = parseNum(cw.value), h = parseNum(ch.value);
@@ -2365,7 +2382,8 @@ function buildFmt() {
       commit(() => { shiftContent(dx, dy); t.W = w; t.H = h; });
     };
     const fitToImage = () => { if (!bb) return; commit(() => { const t = P.imgT; shiftContent(-bb.minX, -bb.minY); t.W = minW; t.H = minH; }); };
-    add(grp('Position (top-left corner, integer working-area px)',
+    const hasImg = !!curImg();
+    const imgGroups = !hasImg ? [] : [grp('Position (top-left corner, integer working-area px)',
       row('Left', fld('int', () => T().left, v => { T().left = v; ensureCanvasFits(); })),
       row('Top', fld('int', () => T().top, v => { T().top = v; ensureCanvasFits(); })),
       row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { P.imgT.left = 0; P.imgT.top = 0; ensureCanvasFits(); })})),
@@ -2376,18 +2394,21 @@ function buildFmt() {
       grp('Scale (resampling, bicubic)',
         row('Separate X/Y', fld('check', () => T().separate, v => transformKeepCenter(() => { T().separate = v; if (!v) T().sy = T().sx; }))),
         row(T().separate ? 'Scale X (%)' : 'Scale (%)', fld('num', () => T().sx, v => transformKeepCenter(() => { T().sx = v; }), {min: 1, max: 1000})),
-        ...(T().separate ? [row('Scale Y (%)', fld('num', () => T().sy, v => transformKeepCenter(() => { T().sy = v; }), {min: 1, max: 1000}))] : [])),
+        ...(T().separate ? [row('Scale Y (%)', fld('num', () => T().sy, v => transformKeepCenter(() => { T().sy = v; }), {min: 1, max: 1000}))] : []))];
+    add(...imgGroups,
       grp('Working area (white border around the image)',
         row('Width (px)', cw), row('Height (px)', ch), row('Anchor', an),
         row('', el('button', {textContent: 'Apply size', onclick: applyCanvas})),
         row('', el('button', {textContent: 'Fit to image', onclick: fitToImage, disabled: !bb})),
         hint),
       grp('Display',
-        row('Transparency (%)', fld('int', () => T().transp || 0, v => T().transp = v, {min: 0, max: 100})),
+        ...(hasImg ? [row('Transparency (%)', fld('int', () => T().transp || 0, v => T().transp = v, {min: 0, max: 100}))] : []),
         row('Hide grid in Image mode', viewCheck('hideGridInImage'))),
       grp('Image file',
         row('', el('button', {textContent: 'Open Image…', onclick: () => pickImage(true)})),
-        el('div', {className: 'small', textContent: P.imageId ? ('Original: ' + IMG[P.imageId].img.naturalWidth + ' × ' + IMG[P.imageId].img.naturalHeight + ' px, ' + IMG[P.imageId].format) : 'No image loaded'})));
+        row('', el('button', {textContent: 'Save Image…', onclick: saveImage, disabled: !hasImg, title: 'Save the whole working area (the picture as adjusted here, on a white background) as a PNG file'})),
+        row('', el('button', {textContent: 'Remove Image', onclick: removeImage, disabled: !hasImg, title: 'Remove the picture from the project; the grid, series and formatting stay'})),
+        el('div', {className: 'small', textContent: hasImg ? ('Original: ' + IMG[P.imageId].img.naturalWidth + ' × ' + IMG[P.imageId].img.naturalHeight + ' px, ' + IMG[P.imageId].format) : 'No image in the project. Use Open Image… or drop a BMP, JPEG or PNG file onto the working area.'})));
   }
   body.scrollTop = st; if ($('#serList')) $('#serList').scrollTop = lst;
 }
@@ -2571,15 +2592,15 @@ function buildMenus() {
     File: [['New Project', 'Ctrl+N', newProject], ['Open Project…', 'Ctrl+O', openProject],
       'recent',
       '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], ['Close Project', '', closeProject], '-',
-      ['Open Image…', '', () => pickImage(true)], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
+      ['Open Image…', '', () => pickImage(true)], ['Save Image…', '', saveImage, !curImg()], ['Remove Image', '', removeImage, !curImg()], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
       ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied — click the table and press Ctrl+V')), mode !== 'digitize'],
       ['Delete', 'Del', tableDelete, mode !== 'digitize'], ['Select All', 'Ctrl+A', tableSelectAll],['Clear Selection', 'Ctrl+Shift+A', clearAllSelection, !hasCellSelection()]],
     View: [['Fit', 'F', fitCmd], ['Zoom In', '', () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2)], ['Zoom Out', '', () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2)], '-',
-      [((P.imgT.transp || 0) < 100 ? 'Hide' : 'Show') + ' Image', '', () => commit(() => { P.imgT.transp = (P.imgT.transp || 0) < 100 ? 100 : 0; })],
+      [((P.imgT.transp || 0) < 100 ? 'Hide' : 'Show') + ' Image', '', () => commit(() => { P.imgT.transp = (P.imgT.transp || 0) < 100 ? 100 : 0; }), !curImg()],
       [(P.grid.majorX.show || P.grid.majorY.show ? 'Hide' : 'Show') + ' Grid', '', () => commit(() => { const v = !(P.grid.majorX.show || P.grid.majorY.show); for (const k of ['majorX', 'majorY', 'minorX', 'minorY']) P.grid[k].show = v; })], '-',
       [(P.ui.hideGridInImage ? '☑ ' : '☐ ') + 'Hide Grid in Image Mode', '', () => setHide('hideGridInImage', !P.ui.hideGridInImage)],
-      [(P.ui.hideImageInGrid ? '☑ ' : '☐ ') + 'Hide Image in Grid Mode', '', () => setHide('hideImageInGrid', !P.ui.hideImageInGrid)]],
+      [(P.ui.hideImageInGrid ? '☑ ' : '☐ ') + 'Hide Image in Grid Mode', '', () => setHide('hideImageInGrid', !P.ui.hideImageInGrid), !curImg()]],
     Mode: [[(mode === 'image' ? '● ' : '') + 'Image', 'I', () => setMode('image')], [(mode === 'grid' ? '● ' : '') + 'Grid', 'G', () => setMode('grid')],
       [(mode === 'digitize' ? '● ' : '') + 'Digitize', 'D', () => setMode('digitize')], [(mode === 'process' ? '● ' : '') + 'Process', 'P', () => setMode('process')],
       ['sub:Normalize', '', () => { setMode('process'); renormDialog(); }], ['sub:Formulize', '', () => { setMode('process'); openFitWin(); }]],
@@ -2587,6 +2608,7 @@ function buildMenus() {
       ['Delete', '', () => s && deleteSeries(s.id), !s || (s && s.locked)], ['Lock / Unlock', '', () => commit(() => { activeSeries().locked = !activeSeries().locked; }), !s],
       ['Show / Hide', '', () => commit(() => { activeSeries().visible = !activeSeries().visible; }), !s]],
     Tools: [['Validate Sheet', '', validateSheet], ['Interpolation Methods…', '', () => methodConfig(P.renormCfg.method === 'ss' || P.renormCfg.method === 'rbf' ? P.renormCfg.method : 'ss')],
+      ['Metadata…', '', metadataDialog],
       '-', ['Snap (reserved)', '', () => {}, true]],
     Help: ['userguide', '-', ['About', '', aboutDialog]]          // Help is ALWAYS the last menu of the menu bar, placed right after the previous menu (new menus are inserted before it)
   };
@@ -2759,18 +2781,29 @@ async function registerImage(dataUrl, format) {
   IMG[id] = {img, dataUrl, format};
   return id;
 }
+/* ===== Pictures in the project (spec 6.9): Open Image, Save Image, Remove Image ===== */
+function purgeImages(keepId) { for (const k of Object.keys(IMG)) if (k !== keepId) delete IMG[k]; }
+function gridUntouched() {              // a project whose grid has never been fitted: default frame and default axis ranges
+  const d = defaultProject(), f = P.frame, g = d.frame;
+  if (f.l !== g.l || f.t !== g.t || f.r !== g.r || f.b !== g.b) return false;
+  for (const k of ['x', 'y']) { const a = P.axes[k], b = d.axes[k]; if (a.min !== b.min || a.max !== b.max || a.major !== b.major || a.origin !== b.origin) return false; }
+  return true;
+}
 async function setImageFile(file, replace) {
   if (!imgFormatOk(file)) { alert('Unsupported format. Use BMP, JPEG or PNG.'); return; }
   const url = await readAsDataURL(file);
   const fmtName = (file.name.split('.').pop() || '').toUpperCase();
   let id; try { id = await registerImage(url, fmtName); } catch (e) { alert(e.message); return; }
   const img = IMG[id].img, w = img.naturalWidth, h = img.naturalHeight;
-  if (replace && P.imageId) {
+  /* The standard placement of the grid frame is used only for a project that has never had a grid: no image, no series, default frame and axes.
+     Otherwise (a picture is replaced, or a project whose picture was removed gets one again) the grid, the series and the formatting stay as they are. */
+  const keep = !!P.imageId || P.series.length > 0 || !gridUntouched();
+  if (keep) {
     commit(() => {                         // keep series/grid/axes; reset transforms, position and working area; frame stays
       P.imageId = id; Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, W: w, H: h, left: 0, top: 0});
     });
     imgCache.key = null;
-    msg('New image loaded — fit the grid to the new image (Grid mode)');
+    msg('Image loaded — the grid and the series are kept; fit the image to the grid (Image mode) or the grid to the image (Grid mode)');
   } else {
     commit(() => {
       P.imageId = id; Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, W: w, H: h, left: 0, top: 0});
@@ -2778,6 +2811,60 @@ async function setImageFile(file, replace) {
     });
     fitView();
   }
+}
+function removeImage() {
+  if (!curImg()) { msg('There is no image in the project'); return; }
+  if (!ask('Remove the image from the project?\nThe grid, the series and the formatting are kept. Until the project is closed the removal can be undone.')) return;
+  commit(() => {                           // nothing about the picture stays in the project: no image, no transform, no position
+    P.imageId = null;
+    Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, left: 0, top: 0, transp: 0});
+  });
+  imgCache.key = null;
+  msg('Image removed from the project (Ctrl+Z restores it until the project is closed)');
+}
+async function saveImage() {            // saves the WHOLE WORKING AREA: the picture as adjusted (rotation, scale, position) on a white background
+  const img = curImg(); if (!img) { msg('There is no image to save'); return; }
+  const t = P.imgT, W = t.W, H = t.H, d = IMG[P.imageId];
+  const base = fileName.replace(/\.json$/i, '');
+  let blob, name;
+  if (t.left === 0 && t.top === 0 && W === img.naturalWidth && H === img.naturalHeight && !t.angle && t.sx === 100 && t.sy === 100) {
+    const m = /^data:([^;,]+)/.exec(d.dataUrl), mime = m ? m[1] : 'image/png';        // untouched picture: the original bytes in the original format
+    blob = await (await fetch(d.dataUrl)).blob(); name = base + (mime === 'image/jpeg' ? '.jpg' : mime === 'image/bmp' || mime === 'image/x-ms-bmp' ? '.bmp' : '.png');
+  } else {
+    if (W > 16384 || H > 16384 || W * H > 120e6) { alert('The working area (' + W + ' × ' + H + ' px) is too large to be saved as one picture.'); return; }
+    const fp = fastPreview; fastPreview = false;
+    try {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);       // the corners of a rotated picture are white
+      g.drawImage(transformedImage(), t.left, t.top);
+      blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    } finally { fastPreview = fp; }
+    if (!blob) { alert('The picture could not be created.'); return; }
+    name = base + '.png';
+  }
+  const ext = name.slice(name.lastIndexOf('.'));
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await callPicker('showSaveFilePicker', {id: DLG_ID.image, startIn: startFor('project'), suggestedName: name, types: [{description: 'Image', accept: {[blob.type || 'image/png']: [ext]}}]});
+      await writeHandle(h, blob); msg('Image saved: ' + h.name); return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  download(name, blob, blob.type || 'image/png'); msg('Image saved: ' + name);
+}
+/* ===== Tools → Metadata… (spec 12.5): a modal dialog; every field is optional ===== */
+function metadataDialog() {
+  closeMenus();
+  const M = P.metadata || metaDefault();
+  const ins = META_FIELDS.map(([k, label, hint]) => el('input', {type: 'text', value: M[k] || '', placeholder: hint, maxLength: META_MAXLEN, spellcheck: false, title: label}));
+  const body = el('div', {style: 'width:560px'}, ...META_FIELDS.map(([k, label], i) => row(label, ins[i])),
+    el('div', {className: 'small', textContent: 'All fields are optional. They are saved in the project file (section "metadata") and are not exported to TXT / CSV.'}));
+  let okBtn = null;
+  const dlg = modal('Metadata', body, [{t: 'OK', f: () => {
+    commit(() => { const m = {}; META_FIELDS.forEach(([k], i) => { m[k] = ins[i].value.trim().slice(0, META_MAXLEN); }); P.metadata = m; });
+  }}, {t: 'Cancel'}]);
+  okBtn = dlg.dlg.querySelector('.ft button');
+  for (const i of ins) i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click(); } });
+  ins[0].focus();
 }
 /* ===== File dialogs remember their folders (spec 12.2.1) =====
    Each kind of dialog has its own id: the browser reopens it in the folder used last time with the same id. */
@@ -2812,10 +2899,13 @@ function pickImage(replace) {
 }
 function projectToJSON() {
   const o = JSON.parse(JSON.stringify(P));
-  o.image = P.imageId ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
   for (const s of o.series) for (const p of s.points) p.outOfRange = oor(p);
-  o.version = APP_VERSION;
-  return JSON.stringify(o);
+  /* order of the sections (spec 12.1): "version", "metadata" (readable at the top of the file), everything else, and the picture LAST;
+     a project without a picture has "image": null and no trace of an image (spec 6.9) */
+  const out = {version: APP_VERSION, metadata: normMeta(o.metadata)};
+  for (const k of Object.keys(o)) if (!(k in out) && k !== 'image') out[k] = o[k];
+  out.image = P.imageId && IMG[P.imageId] ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
+  return JSON.stringify(out);
 }
 function versionLess(a, b) {
   const pa = String(a || '0').split('.').map(Number);
@@ -2834,6 +2924,7 @@ async function projectFromText(txt, name) {
   if (!o || !o.axes || !o.imgT || !Array.isArray(o.series)) { alert('Not a Curve Digitizer project.'); return; }
   const base = defaultProject();
   for (const k in base) if (o[k] === undefined) o[k] = base[k];
+  o.metadata = normMeta(o.metadata);
   for (const k in base.settings) if (o.settings[k] === undefined) o.settings[k] = base.settings[k];
   for (const k in base.renormCfg) if (o.renormCfg[k] === undefined) o.renormCfg[k] = base.renormCfg[k];
   for (const k in base.ui) if (o.ui[k] === undefined) o.ui[k] = base.ui[k];
@@ -2885,6 +2976,7 @@ async function projectFromText(txt, name) {
   const old19 = versionLess(o.version, '1.9');
   const old206 = versionLess(o.version, '2.0.6');
   plotHighlights.clear();
+  purgeImages(o.imageId);                         // pictures of the previous project are not kept in memory (spec 6.9)
   P = o;
   if (old) migrateTo17();
   if (old18) migrateTo18();
@@ -2953,13 +3045,10 @@ function migrateTo17() {
   ensureCanvasFits();
 }
 function confirmDiscard() { return !dirty || confirm('There are unsaved changes. Discard them?'); }
-function newProject() {
+function newProject() {                 // an EMPTY project, no dialog (spec 12.2): 1000 × 700 working area, default values
   if (!confirmDiscard()) return;
-  if (fitWinOpen) closeFitWin();
-  plotHighlights.clear();
-  P = defaultProject(); undoStack = []; redoStack = []; fileHandle = null; fileName = 'project.json'; clearDirty(); imgCache.key = null;
-  refreshAll(); fitView(); msg('New project — open an image (File → Open Image… or drag & drop)');
-  pickImage(false);
+  resetToStartupState();
+  msg('New empty project — open an image (File → Open Image… or drag & drop) or work without one');
 }
 async function closeProject() {
   if (!dirty) {
@@ -2982,6 +3071,7 @@ function resetToStartupState() {
   if (fitWinOpen) closeFitWin();
 
   plotHighlights.clear();
+  purgeImages(null);
   P = defaultProject();
 
   undoStack = [];

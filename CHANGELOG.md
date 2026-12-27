@@ -10,6 +10,28 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.0] - 2026-12-27
+
+### Added
+- **Image-free projects (`Remove Image` / `Save Image…`):** Added **Remove Image** and **Save Image…** commands to the **File** menu and **Format → Image → Image file**. **Remove Image** deletes all image data and transformation state (`angle`, `sx`, `sy`, `left`, `top`, `transp`) from the project while preserving the working area size, grid frame, axes, series, and styling (undoable via `Ctrl+Z` until the project is closed). **Save Image…** exports the full fitted working area (`W × H` on an opaque white background, without overlays) as lossless PNG—or writes the original bytes in the source format if unmodified—allowing exact pixel-for-pixel restoration via **Open Image…**.
+- **Source metadata (`Tools → Metadata…`):** Added a modal dialog under **Tools → Metadata…** to edit six optional source fields (`sourcePublisher`, `sourceDocument`, `sourceUrl`, `sourcePage`, `sourceFigure`, `digitizedBy`, up to 2000 characters each). Stored in a top-level `metadata` section serialized immediately after `version` in the project JSON; excluded from TXT/CSV exports and never cached outside the project file.
+
+### Changed
+- **Empty project creation (`New Project`):** `File → New Project` now creates an empty `1000 × 700 px` image-free project in **Image** mode directly without prompting for an image file.
+- **Grid preservation on `Open Image…`:** Loading an image into a project that already has a modified grid frame/axis bounds or existing series now preserves the grid, axes, and series instead of resetting the frame to default percentages.
+- **Image-free UI & JSON layout:** When no image is loaded, **Format → Image** hides transformation and transparency controls, allows resizing the working area down to `1 × 1 px`, and disables **Fit to image**, **Hide Image**, **Save Image…**, and **Remove Image** (as well as **View → Show/Hide Image** and **Hide Image in Grid Mode**). In project JSON files, the `image` section is now serialized last (`null` when absent).
+
+## Requirements [2.3.0] - 2026-12-27
+
+### Added
+- **Image-free projects & image management (`Remove Image` / `Save Image…`):** Added **Remove Image** and **Save Image…** commands to the **File** menu and **Format → Image → Image file**. **Remove Image** strips all image data and transformation state from the project while preserving the working area size, grid, axes, series, and styling (undoable within the session). **Save Image…** exports the full fitted working area (`W × H` on an opaque white background, without overlays) as lossless PNG—or writes the original bytes in the source format if unmodified—allowing exact pixel-for-pixel restoration via **Open Image…**.
+- **Source metadata (`Tools → Metadata…`):** Added a modal dialog under **Tools → Metadata…** to store six optional source fields (`sourcePublisher`, `sourceDocument`, `sourceUrl`, `sourcePage`, `sourceFigure`, `digitizedBy`) in a top-level `metadata` object placed immediately after `version` in the project JSON. Metadata is excluded from TXT/CSV exports and never cached outside the project file.
+
+### Changed
+- **Empty project creation (`New Project`):** `File → New Project` now creates an empty `1000 × 700 px` image-free project in **Image** mode directly without prompting for an image file.
+- **Grid preservation on `Open Image…`:** Loading an image into a project that already has a configured grid or series now preserves the existing grid frame, axes, and series instead of resetting the frame to default percentages.
+- **Image-free UI state:** When no image is loaded, **Format → Image** hides transformation and transparency controls, allows shrinking the working area down to `1 × 1 px`, and disables **Fit to image**, **Hide Image**, **Save Image…**, and **Remove Image**. In project JSON files, the `image` section is now serialized last.
+
 ## Application [2.2.2] - 2026-12-27
 
 ### Added
