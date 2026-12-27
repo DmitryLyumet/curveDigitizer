@@ -10,6 +10,16 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.2] - 2026-12-27
+
+### Performance
+- **Layered rendering during label dragging:** Dragging an axis title, plot title, or on-chart curve name in **Grid** mode (`renderDrag`, `buildDragLayer`, `drawDragFrame`) now caches the static scene below (`A`) and above (`B`) the active label into two offscreen canvases on the first pointer move, compositing only the cached layers, the dragged label, and mode overlays on subsequent frames. Frame time no longer scales with the number of curves, points, or image resolution, while preserving exact Z-order, offsets, and Undo history.
+
+## Requirements [2.3.2] - 2026-12-27
+
+### Performance
+- **Layered rendering during label dragging:** Dragging an axis title, plot title, or on-chart curve name in **Grid** mode now caches the static scene below and above the active label into two offscreen layers on the first pointer move, compositing only the cached layers, the dragged label, and selection overlays on subsequent frames. Frame time no longer depends on the number of curves, data points, or image resolution, while preserving identical geometry, offsets, and Undo history.
+
 ## Application [2.3.1] - 2026-12-27
 
 ### Added
