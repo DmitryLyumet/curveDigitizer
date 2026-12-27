@@ -10,6 +10,24 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.6] - 2026-12-27
+
+### Fixed
+- **Nearest-point anchoring for axis, plot, and curve titles:** All chart labels now anchor to the nearest point on their parent object with screen-pixel perpendicular offsets (`axisTitlePos`, `plotTitlePos`, `serPoly` / `reanchorSeriesLabel`) so they never drift away when zooming, panning, or changing axis ranges [0.1.17, 0.1.19]:
+  - **Axis titles (`titles.x`, `titles.y`):** Store along-axis position as a normalized fraction `u` of the frame side length (`0.5` = midpoint, values outside `0…1` allowed) and perpendicular distance (`dy` / `dx`) in screen pixels [0.1.17, 0.1.19].
+  - **Plot name (`titles.plot`):** Switched from working-area pixel offsets to frame-relative fraction `u` and screen-pixel distance `dy` [0.1.17, 0.1.19]. Replaced *Horizontal offset (px)* and *Vertical offset (px)* in **Format → Plot Area → Plot name** with **Position along the frame (%)** and **Distance from the frame (px)** [0.1.17, 0.1.19].
+  - **On-chart curve names (`series[].lbl`):** Dropping a dragged label in **Grid** mode anchors it to the nearest point along the curve's polyline (`t` along the connection axis) plus screen-pixel `(dx, dy)` [0.1.17, 0.1.19]. Moving or pasting a series shifts `t` with the curve, and changing **Connect points by** recalculates `t` [0.1.17, 0.1.19]. Unmoved labels remain anchored to the curve endpoint (`t: null`) [0.1.17, 0.1.19].
+- **Legacy project migration (`migrateTitleAnchors`):** Automatically converts frame-center `(dx, dy)` offsets from v2.3.5 and older projects into normalized `u` fractions (and initializes `t: null` for curve labels), preserving exact visual placement at 100% zoom [0.1.17, 0.1.19].
+
+## Requirements [2.3.6] - 2026-12-27
+
+### Fixed
+- **Nearest-point anchoring for axis, plot, and curve titles:** All chart labels now anchor to the nearest point on their parent object with screen-pixel perpendicular offsets so they never drift away when zooming, panning, or changing axis ranges [0.1.19]:
+  - **Axis titles (`titles.x`, `titles.y`):** Store along-axis position as a fraction `u` of the frame side length (`0.5` = midpoint, values outside `0…1` allowed) and perpendicular distance (`dy` / `dx`) in screen pixels [0.1.19].
+  - **Plot name (`titles.plot`):** Switched from working-area pixel offsets to frame-relative fraction `u` and screen-pixel distance `dy` [0.1.19]. Replaced *Horizontal offset (px)* and *Vertical offset (px)* in **Format → Plot Area → Plot name** with **Position along the frame (%)** and **Distance from the frame (px)** [0.1.19].
+  - **On-chart curve names (`series[].lbl`):** Dropping a dragged label in **Grid** mode anchors it to the nearest point along the curve's polyline (`t` along the connection axis) plus screen-pixel `(dx, dy)` [0.1.19]. Moving or pasting a series shifts `t` with the curve, and changing **Connect points by** recalculates `t` [0.1.19]. Unmoved labels remain anchored to the curve endpoint (`t: null`) [0.1.19].
+- **Legacy project migration:** Older project files automatically convert frame-center `(dx, dy)` offsets into normalized `u` fractions (and initialize `t: null` for curve labels), preserving exact visual placement at 100% zoom [0.1.19].
+
 ## Application [2.3.5] - 2026-12-27
 
 ### Added
