@@ -10,6 +10,24 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.1] - 2026-12-27
+
+### Added
+- **Global curve names toggle (`Show curve names`):** Added **Show curve names** (`titles.curves = {on, all}`) and **Show axis titles** (synced with *Show titles (both axes)*) under **Format → Plot Area → Display** [0.1.11]. Enabled in "show all" mode (`{on: true, all: true}`) by default in new projects; toggles all labels when no per-series selection exists, preserves per-series selections when present, and converts "show all" into explicit per-series flags if an individual label is unchecked [0.1.11]. Added a status hint in **Format → Series → Curve name** when curve names are globally disabled, and migrated legacy projects without altering their visual appearance [0.1.11].
+
+### Fixed
+- **Rotated background boxes for plot and curve names:** Fixed background rectangle dimensions when plot names or on-chart curve names are rotated by `90°` or `270°` (`drawPlotTitle`, `drawSeriesLabels`) so the background rotates together with the text and matches the mouse hit-test area [0.1.11].
+- **Label geometry & text width caching:** Added epoch-based caching (`geomEpoch`) for axis tick label rectangles (`tickLabelRects`), curve endpoint coordinates (`serEndScreen`), and font+text width measurements (`textW`) so mouse hover and label dragging do not recalculate layout geometry on every pointer move [0.1.11].
+
+## Requirements [2.3.1] - 2026-12-27
+
+### Added
+- **Global curve names toggle (`Show curve names`):** Added **Show curve names** (`titles.curves = {on, all}`) and **Show axis titles** (synced with *Show titles (both axes)*) to **Format → Plot Area → Display**. Enabled in "show all" mode (`{on: true, all: true}`) by default in new projects; toggles all labels when no per-series selection exists, preserves per-series choices when present, and materializes per-series flags if an individual label is unchecked while in "all" mode. Legacy projects migrate with their existing visual state preserved.
+
+### Fixed
+- **Rotated background boxes for plot and curve names:** Fixed background rectangle rendering for rotated (`90°` / `270°`) plot names and on-chart curve names so the background rotates with the text and matches the mouse hit-test area.
+- **Label geometry & text width caching:** Cached axis tick label rectangles, curve endpoint positions, and font+text width measurements per scene change rather than recalculating on every pointer move or redraw, eliminating lag when dragging labels with many curves and minor tick labels.
+
 ## Application [2.3.0] - 2026-12-27
 
 ### Added
