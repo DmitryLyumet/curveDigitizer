@@ -10,6 +10,26 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.2.2] - 2026-12-27
+
+### Added
+- **On-chart curve names:** Added support for displaying series titles directly on the chart (`series[].lbl`), anchored to the last in-range point along the connection axis. Labels can be dragged in **Grid** mode (with top hit-test priority), copied/pasted along with the series, and configured under **Format → Series → Curve name** (`Show`, `Font size`, `Background color`, `None`, `Rotate`, `Reset position`). Enabled by default for new series; disabled by default when opening legacy project files.
+- **Grid mode double-click navigation:** Double-clicking X or Y axis tick labels (major or minor) now opens **Horizontal Axis** or **Vertical Axis** in the Format pane. Double-clicking an on-chart curve name activates that series and opens **Series**.
+- **Embedded application icon:** Added an inline 64×64 SVG favicon (`<link rel="icon">`) to the single-file HTML application, also rendered in the **Version** section of the **About** dialog.
+
+### Fixed
+- **Zoom-anchored axis and plot titles:** Axis titles and the plot name are now anchored to the midpoints of the grid frame edges with offsets stored in working-area pixels (`dx`, `dy` multiplied by zoom on render), keeping labels aligned with the drawing during zooming and panning while preserving a constant font size. Added minimum screen clearances (4 px outside the outer edge of visible axis tick labels, 2 px above the top plot frame) to prevent overlap at low zoom levels.
+
+## Requirements [2.2.2] - 2026-12-27
+
+### Added
+- **On-chart curve names:** Each series can now display its title as a label directly on the chart, anchored to the end of the curve. Labels can be dragged in **Grid** mode and configured under **Format → Series → Curve name** (`Show`, `Font size`, `Background color`, `None`, `Rotate`, `Reset position`). Enabled by default for new series; disabled when migrating legacy projects (`series[].lbl`).
+- **Grid mode double-click navigation:** Double-clicking X or Y axis tick numbers (major or minor) now opens **Horizontal Axis** or **Vertical Axis** in the Format pane. Double-clicking a curve name activates the corresponding series and opens **Series**.
+- **Embedded application icon:** Added an inline 64×64 SVG favicon to the single-file application, also displayed in the **Version** section of the **About** dialog.
+
+### Fixed
+- **Zoom-anchored axis and plot titles:** Axis titles and the plot title are now anchored to the grid frame with offsets stored in working-area pixels rather than screen pixels, ensuring they move properly with the chart when zooming and panning while keeping a constant font size. Added minimum screen clearances (4 px from outer axis tick labels, 2 px from the top plot frame) to prevent overlap at low zoom levels.
+
 ## Application [2.2.1] - 2026-12-26
 
 ### Added
