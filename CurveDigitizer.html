@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.2';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.3';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -29,7 +29,7 @@ const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog ti
      Write characters < > & as &lt; &gt; &amp;. NEVER write a closing script tag inside this block. <<<<< -->
 <!--[PLACE THE DISCLAIMER TEXT HERE - replace this line]-->
 <script type="text/plain" id="DISCLAIMER_TEXT">
-<p>Developed by Dimitry S.Lyumet with AI assistance.</p>
+<p>Developed by Dimitry S. Lyumet with AI assistance.</p>
 <p><b>License</b></p>
 <p>This project is released under the <b>MIT License</b>. See the <a href="LICENSE">"LICENSE"</a> file for details.</p>
 <p><b>Disclaimer</b></p>
@@ -38,6 +38,19 @@ THE SOFTWARE IS PROVIDED <b>"AS IS"</b>, WITHOUT WARRANTY OF ANY KIND, EXPRESS O
 You use this application and any outputs it generates at your own risk.<br>
 <br>
 The author is not liable for any damages, data loss, errors, or consequences arising from the use of this software.<br>
+<br>
+<p><b>Project files and source images</b></p>
+<p>A project file (.json) contains digitized data, grid calibration, formatting settings, metadata and, optionally, a copy of the source image.</p>
+<p>The project author may choose a license for their original contributions. This license can be specified in <b>Tools → Metadata</b>, in the <b>License</b> field. For example, the author may use the <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0 International (CC BY 4.0)</a> license.</p>
+<p><b>Important</b></p>
+<p><u>A project license does not apply to third-party content embedded in the project</u>, such as images taken from datasheets, manuals or books. Such images may be protected by copyright, and permission to redistribute them may be required.</p>
+<p>Before sharing a project containing a source image, make sure you have the right to redistribute that image.</p>
+<p><b>If you are unsure, share the project without the image:</b>
+<ul>
+  <li><b>File -> Save Project Without Image...</b> creates a copy without the source image, while keeping the image in the currently open project.</li>
+  <li><b>File -> Remove Image</b> removes the source image from the current project.</li>
+</ul>
+A project without its source image retains its digitized data, calibration, formatting and metadata. To help others identify the original source, record its publisher, document title, page and figure in <b>Tools → Metadata</b>.</p>
 </script>
 
 <!-- >>>>> MARKER 4 of 4: LICENSE TEXT (the full text of the LICENSE file). Shown in the About dialog (block "License") as PLAIN text:
@@ -113,6 +126,7 @@ html,body{margin:0;height:100%;font:13px "Segoe UI",Arial,sans-serif;color:#222;
 .abText.rich a[href]{color:#1a5fb4;text-decoration:underline}
 .abText.rich a[href]:hover{color:#0b3d8a}
 .abText.rich a[href]:focus{outline:2px solid #4a7fc8;outline-offset:1px}
+.abText.rich u{text-decoration:underline;text-underline-offset:2px;}
 .abFoot{flex:none;display:flex;justify-content:flex-end;padding:2px 0 2px}
 .abFoot button{min-width:96px}
 #toolbar{display:flex;align-items:center;gap:4px;padding:5px 8px;background:#fafafa;border-bottom:1px solid #ccc;min-width:0}
@@ -341,7 +355,7 @@ function defAxis(min, max, major) {
     showMajor: true, showMinor: false, fontMajor: 13, fontMinor: 10, offset: 6, rot90: false, titleBg: '#ffffff', titleBgNone: false,
     title: ''};      // title: text of the axis title (spec 7.9); defaultProject() sets 'X' / 'Y'
 }
-/* ===== Metadata of the source (spec 12.5): six optional strings in the project file, section "metadata" (second after "version") =====
+/* ===== Metadata of the source (spec 12.5): seven optional strings in the project file, section "metadata" (second after "version") =====
    [key, label in the dialog, grey hint in the dialog (an example; it is NOT stored)] */
 const META_FIELDS = [
    ['sourcePublisher', 'Source Publisher', 'Manufacturer']
@@ -350,6 +364,7 @@ const META_FIELDS = [
   ,['sourcePage', 'Source Page', 'Page']
   ,['sourceFigure', 'Source Figure', 'Figure']
   ,['digitizedBy', 'Digitization By', 'Author']
+  ,['license', 'License', 'Creative Commons Attribution 4.0 International (CC BY 4.0)']
 ];
 const META_MAXLEN = 2000;
 function metaDefault() { const m = {}; for (const [k] of META_FIELDS) m[k] = ''; return m; }
@@ -2565,7 +2580,7 @@ function buildRecentItem() {
   return wrap;               // a rebuilt menu always starts collapsed
 }
 /* Formatted text: only these tags are kept, everything else is removed (its text stays; <script> and <style> are removed completely) */
-const RICH_TAGS = {B: 1, STRONG: 1, I: 1, EM: 1, P: 1, BR: 1, UL: 1, OL: 1, LI: 1, A: 1};
+const RICH_TAGS = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, P: 1, BR: 1, UL: 1, OL: 1, LI: 1, A: 1 };
 function richCopy(src, dst) {
   for (const n of [...src.childNodes]) {
     if (n.nodeType === 3) { dst.append(document.createTextNode(n.nodeValue)); continue; }
@@ -2688,7 +2703,7 @@ function buildMenus() {
   const M = {
     File: [['New Project', 'Ctrl+N', newProject], ['Open Project…', 'Ctrl+O', openProject],
       'recent',
-      '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], ['Close Project', '', closeProject], '-',
+      '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], ['Save Project Without Image…', '', saveWithoutImage, !curImg()], ['Close Project', '', closeProject], '-',
       ['Open Image…', '', () => pickImage(true)], ['Save Image…', '', saveImage, !curImg()], ['Remove Image', '', removeImage, !curImg()], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
       ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied — click the table and press Ctrl+V')), mode !== 'digitize'],
@@ -2953,7 +2968,7 @@ function metadataDialog() {
   closeMenus();
   const M = P.metadata || metaDefault();
   const ins = META_FIELDS.map(([k, label, hint]) => el('input', {type: 'text', value: M[k] || '', placeholder: hint, maxLength: META_MAXLEN, spellcheck: false, title: label}));
-  const body = el('div', {style: 'width:560px'}, ...META_FIELDS.map(([k, label], i) => row(label, ins[i])),
+  const body = el('div', {style: 'width:820px'}, ...META_FIELDS.map(([k, label], i) => row(label, ins[i])),
     el('div', {className: 'small', textContent: 'All fields are optional. They are saved in the project file (section "metadata") and are not exported to TXT / CSV.'}));
   let okBtn = null;
   const dlg = modal('Metadata', body, [{t: 'OK', f: () => {
@@ -2994,14 +3009,18 @@ function pickImage(replace) {
       .catch(e => { if (!e || e.name !== 'AbortError') fallback(); });
   } else fallback();
 }
-function projectToJSON() {
+function projectToJSON(noImage) {       // noImage: a copy for publication — exactly the project as it is after "Remove Image" (spec 6.9, 12.2)
   const o = JSON.parse(JSON.stringify(P));
   for (const s of o.series) for (const p of s.points) p.outOfRange = oor(p);
   /* order of the sections (spec 12.1): "version", "metadata" (readable at the top of the file), everything else, and the picture LAST;
      a project without a picture has "image": null and no trace of an image (spec 6.9) */
   const out = {version: APP_VERSION, metadata: normMeta(o.metadata)};
   for (const k of Object.keys(o)) if (!(k in out) && k !== 'image') out[k] = o[k];
-  out.image = P.imageId && IMG[P.imageId] ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
+  out.image = P.imageId && IMG[P.imageId] && !noImage ? {dataUrl: IMG[P.imageId].dataUrl, format: IMG[P.imageId].format} : null;
+  if (noImage) {                         // the same values that Remove Image leaves in the project: no picture, no adjustment of it; the working area, the grid and the series stay
+    out.imageId = null;
+    out.imgT = Object.assign({}, out.imgT, {angle: 0, sx: 100, sy: 100, separate: false, left: 0, top: 0, transp: 0});
+  }
   return JSON.stringify(out);
 }
 function versionLess(a, b) {
@@ -3283,6 +3302,18 @@ async function writeHandle(h, txt) { const w = await h.createWritable(); await w
 function download(name, txt, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type})); a.download = name;
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function saveWithoutImage() {     // a COPY of the project without the picture; the open project, its file, its name and its "modified" state are not touched (spec 12.2)
+  if (!curImg()) { msg('There is no image in the project: use Save Project As…'); return; }
+  const txt = projectToJSON(true), name = fileName.replace(/\.json$/i, '') + '_no_image.json';
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await callPicker('showSaveFilePicker', {id: DLG_ID.project, startIn: startFor('project'), suggestedName: name, types: [{description: 'Curve Digitizer project', accept: {'application/json': ['.json']}}]});
+      await writeHandle(h, txt); msg('Saved without the image: ' + h.name + ' (the open project is unchanged)'); return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const n = prompt('File name:', name); if (!n) return;
+  const fn = /\.json$/i.test(n) ? n : n + '.json'; download(fn, txt, 'application/json'); msg('Downloaded without the image: ' + fn + ' (the open project is unchanged)');
 }
 async function save() {
   if (fileHandle) { try { await writeHandle(fileHandle, projectToJSON()); clearDirty(); msg('Saved: ' + fileName); return true; } catch (e) { msg('Save failed: ' + e.message); } }
