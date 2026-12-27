@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.3';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.4';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -469,8 +469,8 @@ function serLabelBox(s) {              // null when the name is not shown (spec 
   const L = s.lbl;
   if (!L || !nameShown(s) || !s.visible || s.lshow === false || gridHidden()) return null;
   const a = serEndScreen(s); if (!a) return null;
-  const m = serLabelMetrics(s), z = view.zoom, auto = !(Number.isFinite(L.dx) && Number.isFinite(L.dy));
-  return {x: auto ? a.x + 8 + m.w / 2 : a.x + L.dx * z, y: auto ? a.y : a.y + L.dy * z, w: m.w, h: m.h, anchor: a};
+  const m = serLabelMetrics(s), auto = !(Number.isFinite(L.dx) && Number.isFinite(L.dy));
+  return {x: auto ? a.x + 8 + m.w / 2 : a.x + L.dx, y: auto ? a.y : a.y + L.dy, w: m.w, h: m.h, anchor: a};          // dx, dy: SCREEN px from the end of the curve (not multiplied by the zoom, like the automatic place)
 }
 function hitSeriesLabel(pt) {          // topmost (last drawn) series whose name lies under the point
   for (let i = P.series.length - 1; i >= 0; i--) {
@@ -807,9 +807,12 @@ function setLine(st, color) {
 }
 function frameS() { const a = c2s(P.frame.l, P.frame.t), b = c2s(P.frame.r, P.frame.b); return {l: a.x, t: a.y, r: b.x, b: b.y}; }
 /* ===== Anchored labels (spec 7.9, 7.12, 7.13) =====
-   Axis titles, the plot name and the curve names are ANCHORED: the stored offset (dx, dy) is in WORKING-AREA px measured from the anchor
-   (middle of the frame side / end of the curve) and is multiplied by the zoom when shown, so a label keeps its place relative to the drawing
-   while zooming and panning. Font sizes do not scale. Axis titles and the plot name have a minimum clearance from the frame / tick labels. */
+   Axis titles and the plot name are ANCHORED to the frame: the stored offset (dx, dy) is in WORKING-AREA px measured from the middle of the frame side
+   and is multiplied by the zoom when shown, so a title keeps its place relative to the drawing while zooming and panning.
+   A CURVE NAME is attached to the END of its curve exactly like its automatic place: the stored offset (dx, dy) of the label centre from the end of
+   the curve is in SCREEN px and does NOT depend on the zoom (the automatic place is the same kind of offset: 8 px + half of the width to the right),
+   so a name dragged by hand moves with the zoom by the very same rule as an automatic one (spec 7.13).
+   Font sizes do not scale. Axis titles and the plot name have a minimum clearance from the frame / tick labels. */
 const TITLE_GAP = 4;
 /* widths of texts are measured once (a pure function of font + text), not on every mouse move and every frame */
 const _tw = new Map();
@@ -1375,8 +1378,8 @@ cv.addEventListener('mousedown', e => {
     /* priority (spec 7.13): curve name → plot name → axis titles → frame. The offsets are taken from the labels as they are SHOWN now. */
     const sl = hitSeriesLabel(s);
     if (sl) {
-      const b = serLabelBox(sl), z = view.zoom; beginOp();
-      drag = {kind: 'serLabel', sid: sl.id, sx: s.x, sy: s.y, dx0: (b.x - b.anchor.x) / z, dy0: (b.y - b.anchor.y) / z, moved: false};
+      const b = serLabelBox(sl); beginOp();
+      drag = {kind: 'serLabel', sid: sl.id, sx: s.x, sy: s.y, dx0: b.x - b.anchor.x, dy0: b.y - b.anchor.y, moved: false};     // screen px from the end of the curve (the same unit for the automatic and for the dragged place)
       return;
     }
     if (hitPlotTitle(s)) {
@@ -1432,8 +1435,8 @@ window.addEventListener('mousemove', e => {
   if (k === 'plotTitle') { const z = view.zoom; setPlotTitleOffset(drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return; }
   if (k === 'serLabel') {
     if (!drag.moved && Math.hypot(s.x - drag.sx, s.y - drag.sy) < 1) return;        // a click without movement changes nothing
-    drag.moved = true; const z = view.zoom, sr = seriesById(drag.sid);
-    sr.lbl.dx = r2(drag.dx0 + (s.x - drag.sx) / z); sr.lbl.dy = r2(drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return;
+    drag.moved = true; const sr = seriesById(drag.sid);
+    sr.lbl.dx = r2(drag.dx0 + (s.x - drag.sx)); sr.lbl.dy = r2(drag.dy0 + (s.y - drag.sy)); renderDrag(); return;
   }
   if (k === 'frame') {          // integer px steps (spec 7.3)
     const dx = Math.round((s.x - drag.sx) / view.zoom), dy = Math.round((s.y - drag.sy) / view.zoom), f = P.frame, o = drag.f0, h = drag.h;

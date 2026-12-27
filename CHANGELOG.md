@@ -10,6 +10,16 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.4] - 2026-12-27
+
+### Fixed
+- **Zoom-invariant curve name offsets:** Manually dragged on-chart curve names (`serLabelBox`, Grid mode label dragging) now store and apply their `(dx, dy)` offset from the curve endpoint in screen pixels rather than scaling by `view.zoom`, matching automatic label placement. Curve names no longer drift away from their curve when zooming in or overlap it when zooming out, and track the cursor 1:1 during dragging at any zoom level. Axis titles and the plot title remain anchored in working-area pixels. Legacy offsets from versions 2.2.2–2.3.3 are read directly as screen pixels without rescaling.
+
+## Requirements [2.3.4] - 2026-12-27
+
+### Fixed
+- **Zoom-invariant curve name offsets:** Manually dragged on-chart curve names now store their `(dx, dy)` offset from the curve endpoint in screen pixels rather than working-area pixels, matching the behavior of automatic label placement. Curve names no longer drift away from their curve when zooming in or overlap it when zooming out, while axis titles and the plot title remain anchored in working-area pixels. Legacy offsets from versions 2.2.2–2.3.3 are read directly as screen pixels without rescaling.
+
 ## Application [2.3.3] - 2026-12-27
 
 ### Added
