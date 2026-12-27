@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.1';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.2';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -464,9 +464,13 @@ function hitSeriesLabel(pt) {          // topmost (last drawn) series whose name
   }
   return null;
 }
-function drawSeriesLabels() {
-  for (const s of P.series) {
-    const b = serLabelBox(s); if (!b) continue;
+function drawSeriesLabels(part) {      // part: undefined = all names; 'before' / 'after' = only the names under / above the dragged one (it keeps its place in the order)
+  let at = -1; if (dragSkip && dragSkip.ser !== undefined) at = P.series.findIndex(x => x.id === dragSkip.ser);
+  P.series.forEach((s, i) => { if (at >= 0 && (i === at || (part === 'before' ? i > at : i < at))) return; drawSeriesLabel(s); });
+}
+function drawSeriesLabel(s) {
+  {
+    const b = serLabelBox(s); if (!b) return;
     const L = s.lbl;
     ctx.save();
     ctx.font = 'bold ' + (L.font || 14) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -771,10 +775,12 @@ function transformedImage() {
 }
 
 /* ===================== Rendering ===================== */
-const cv = $('#cv'); const ctx = cv.getContext('2d');
+const cv = $('#cv'); let ctx = cv.getContext('2d'); const mainCtx = ctx;      // ctx is switched to an off-screen layer only while a layer is being painted
 let rafPending = false;
 let geomEpoch = 0;                   // bumped by every change of the picture (render / draw): the geometry of the labels is valid for one epoch
-function render() { geomEpoch++; if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; draw(); }); } }
+let layerEpoch = 0;                  // bumped by every change of the picture EXCEPT the movement of the dragged label: the cached layers of a drag are valid for one layer epoch
+function renderDrag() { if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; draw(); }); } }      // only the dragged label moved (spec 7.14)
+function render() { geomEpoch++; layerEpoch++; if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; draw(); }); } }
 function dashOf(type, w) {
   const k = Math.max(1, w);
   return type === 'dash' ? [7 * k, 4 * k] : type === 'dot' ? [1.2 * k, 2.8 * k] : type === 'dash-dot' ? [7 * k, 3 * k, 1.2 * k, 3 * k] : [];
@@ -947,11 +953,17 @@ function drawPlotTitle() {
 function gridHidden() { return mode === 'image' && P.ui.hideGridInImage; }
 function imageHidden() { return mode === 'grid' && P.ui.hideImageInGrid; }
 let drag = null;     // current drag state (interaction module)
-function draw() {
-  geomEpoch++;                          // a frame never trusts geometry computed before it (render() bumps the epoch too: a mouse move between two frames reuses the cache)
-  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+/* ===== The drawing is built from layers (spec 7.14) =====
+   paintBelow : background, working area, picture, plot fill, grid with its labels and the titles;
+   series, names of the curves, the overlay of the Formulize window;  overlays of the mode, highlights.
+   While a NAME is dragged (axis title, plot name, name of a curve) the picture without that name is painted ONCE into two off-screen layers —
+   A (everything under the name) and B (everything above it, transparent) — and every frame of the drag is only: A, the moving name, B, the overlays.
+   The cost of a frame no longer depends on the number of curves and points. Any other change of the picture (render()) makes the layers obsolete. */
+let dragSkip = null;                    // {x, y, plot, ser}: the name that is painted by hand during a drag (not in the layers)
+let dragLayer = null;                   // {A, B, w, h, epoch, drag}
+const DRAG_LABELS = {title: 1, plotTitle: 1, serLabel: 1};
+function paintBelow() {
+  const W = cv.clientWidth, H = cv.clientHeight;
   ctx.fillStyle = '#d9d9d9'; ctx.fillRect(0, 0, W, H);
   const t = P.imgT, o = c2s(0, 0), z = view.zoom;
   // white label margin + working area
@@ -968,12 +980,57 @@ function draw() {
   }
   if (!gridHidden() && P.plotFill) { const fs = frameS(); ctx.fillStyle = P.plotFill; ctx.fillRect(fs.l, fs.t, fs.r - fs.l, fs.b - fs.t); }
   if (!gridHidden()) drawGrid();
-  drawSeries();
-  drawSeriesLabels();
-  drawFitOverlay();
+}
+function paintAbove() { drawSeries(); drawSeriesLabels(); drawFitOverlay(); }
+function paintOverlays() {
   if (mode === 'image') drawImageOverlay();
   if (mode === 'grid') { drawGridOverlay(); drawSeriesLabelOverlay(); }
   drawPlotHighlights();
+}
+function drawFull() {                   // the whole picture, always from scratch (also the reference of the tests)
+  geomEpoch++;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paintBelow();
+  paintAbove();
+  paintOverlays();
+}
+function layerCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function buildDragLayer() {
+  const dpr = window.devicePixelRatio || 1, w = cv.width, h = cv.height, k = drag.kind;
+  const A = layerCanvas(w, h), B = layerCanvas(w, h), ga = A.getContext('2d'), gb = B.getContext('2d');
+  dragSkip = k === 'title' ? {[drag.which]: true} : k === 'plotTitle' ? {plot: true} : {ser: drag.sid};
+  try {
+    ctx = ga; ga.setTransform(dpr, 0, 0, dpr, 0, 0); paintBelow();
+    if (k === 'serLabel') { drawSeries(); drawSeriesLabels('before'); }                           // the names of the curves under the dragged one
+    ctx = gb; gb.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (k !== 'serLabel') { drawSeries(); drawSeriesLabels(); } else drawSeriesLabels('after');   // ... and above it
+    drawFitOverlay();
+  } finally { ctx = mainCtx; dragSkip = null; }
+  dragLayer = {A, B, w, h, epoch: layerEpoch, drag};
+}
+function drawDragFrame() {
+  const dpr = window.devicePixelRatio || 1, k = drag.kind, L = dragLayer;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(L.A, 0, 0);                                // A is opaque: it replaces the previous frame
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (k === 'title') { if (P.titles.show) drawTitleText(drag.which, P.axes[drag.which].title); }
+  else if (k === 'plotTitle') drawPlotTitle();
+  else { const sr = seriesById(drag.sid); if (sr) drawSeriesLabel(sr); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(L.B, 0, 0);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paintOverlays();
+}
+function draw() {
+  if (drag && DRAG_LABELS[drag.kind] && mode === 'grid') {
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!dragLayer || dragLayer.epoch !== layerEpoch || dragLayer.drag !== drag || dragLayer.w !== cv.width || dragLayer.h !== cv.height) buildDragLayer();
+    drawDragFrame(); return;
+  }
+  dragLayer = null;                     // the drag is over: the layers are released
+  drawFull();
 }
 function drawGrid() {
   const fs = frameS(), ax = P.axes.x, ay = P.axes.y, G = P.grid;
@@ -1014,8 +1071,8 @@ function drawGrid() {
   if (ax.showMajor) lab(ax, true, majorVals(ax), ax.decMajor, ax.fontMajor);
   if (ay.showMinor) lab(ay, false, minorVals(ay), ay.decMinor, ay.fontMinor);
   if (ay.showMajor) lab(ay, false, majorVals(ay), ay.decMajor, ay.fontMajor);
-  if (P.titles.show) { drawTitleText('x', P.axes.x.title); drawTitleText('y', P.axes.y.title); }
-  drawPlotTitle();
+  if (P.titles.show) { if (!(dragSkip && dragSkip.x)) drawTitleText('x', P.axes.x.title); if (!(dragSkip && dragSkip.y)) drawTitleText('y', P.axes.y.title); }
+  if (!(dragSkip && dragSkip.plot)) drawPlotTitle();
 }
 function seriesOffset(s) { return drag && drag.kind === 'series' && drag.sid === s.id ? drag.dv : {x: 0, y: 0}; }
 function ptVal(s, p) {
@@ -1356,12 +1413,12 @@ window.addEventListener('mousemove', e => {
   }
   if (k === 'series') { const v = s2v(s.x, s.y); drag.dv = {x: v.x - drag.v0.x, y: v.y - drag.v0.y}; updateStatus(s); render(); return; }
   if (k === 'click') { if (Math.hypot(s.x - drag.sx, s.y - drag.sy) > 3) drag.moved = true; return; }
-  if (k === 'title') { const z = view.zoom; setAxisTitleOffset(drag.which, drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); render(); return; }
-  if (k === 'plotTitle') { const z = view.zoom; setPlotTitleOffset(drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); render(); return; }
+  if (k === 'title') { const z = view.zoom; setAxisTitleOffset(drag.which, drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return; }
+  if (k === 'plotTitle') { const z = view.zoom; setPlotTitleOffset(drag.dx0 + (s.x - drag.sx) / z, drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return; }
   if (k === 'serLabel') {
     if (!drag.moved && Math.hypot(s.x - drag.sx, s.y - drag.sy) < 1) return;        // a click without movement changes nothing
     drag.moved = true; const z = view.zoom, sr = seriesById(drag.sid);
-    sr.lbl.dx = r2(drag.dx0 + (s.x - drag.sx) / z); sr.lbl.dy = r2(drag.dy0 + (s.y - drag.sy) / z); render(); return;
+    sr.lbl.dx = r2(drag.dx0 + (s.x - drag.sx) / z); sr.lbl.dy = r2(drag.dy0 + (s.y - drag.sy) / z); renderDrag(); return;
   }
   if (k === 'frame') {          // integer px steps (spec 7.3)
     const dx = Math.round((s.x - drag.sx) / view.zoom), dy = Math.round((s.y - drag.sy) / view.zoom), f = P.frame, o = drag.f0, h = drag.h;
