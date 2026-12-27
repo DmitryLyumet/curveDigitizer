@@ -10,6 +10,20 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.3] - 2026-12-27
+
+### Added
+- **`File → Save Project Without Image…`:** Added a menu command (`saveWithoutImage`, `projectToJSON(true)`) to export an image-free copy of the current project (`<name>_no_image.json` by default) for safe sharing or publication without modifying the open project—leaving the embedded image, file handle, dirty state, Undo history, and recent files list untouched. The saved copy matches the state produced by **Remove Image** (`image: null`, `imageId: null`, reset image transforms, while keeping the working area, grid, axes, series, and metadata). Disabled when no image is loaded.
+- **Project `License` metadata field:** Added a seventh optional field (`metadata.license`, placeholder `Creative Commons Attribution 4.0 International (CC BY 4.0)`) to **Tools → Metadata…** and widened the dialog (`820 px`) to accommodate license strings. Legacy projects open with an empty `license` field.
+- **Source image copyright notice & underline formatting in `About`:** Added a *Project files and source pictures* section to the **About** disclaimer clarifying that project licenses (such as CC BY 4.0) cover the digitized project data and not embedded third-party source images, and recommending **Save Project Without Image…** or **Remove Image** alongside source attribution in **Tools → Metadata…**. Enabled `<u>` tag rendering in the **About** rich-text sanitizer (`RICH_TAGS`).
+
+## Requirements [2.3.3] - 2026-12-27
+
+### Added
+- **`File → Save Project Without Image…`:** Added a command to export an image-free copy of the current project (`<name>_no_image.json` by default) for sharing or publishing without altering the open project—keeping the image, file handle, dirty state, Undo history, and recent files list intact. The exported copy matches the output of **Remove Image** (`image: null`, `imageId: null`, reset image transforms, while preserving the working area, grid, axes, series, and metadata). Disabled when no image is loaded.
+- **Project license metadata field (`License`):** Added a seventh optional field (`metadata.license`, placeholder `CC BY 4.0`) to **Tools → Metadata…** so authors can specify the distribution license for their digitized project data. Legacy projects open with an empty `license` field.
+- **Image copyright notice in `About`:** Added a *Project files and source pictures* section to the **About** disclaimer clarifying that project licenses (such as CC BY 4.0) cover the digitized project data and not the embedded source image, and recommending **Save Project Without Image…** or **Remove Image** alongside source attribution in **Tools → Metadata…**.
+
 ## Application [2.3.2] - 2026-12-27
 
 ### Performance
