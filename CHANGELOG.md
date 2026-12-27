@@ -10,6 +10,22 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.5] - 2026-12-27
+
+### Added
+- **Multi-line `Notes` metadata field:** Added an eighth optional field (`metadata.notes`, up to 20,000 characters) to **Tools → Metadata…** with a vertically resizable multi-line textarea (`Enter` inserts a newline instead of submitting the dialog) [0.1.17, 0.1.19]. Preserves internal line breaks in project JSON (including copies saved via **Save Project Without Image…**), trims leading/trailing whitespace, and is excluded from TXT/CSV exports [0.1.17, 0.1.19].
+
+### Fixed
+- **Zoom-invariant axis title offsets:** Axis title `(dx, dy)` offsets from the midpoint of the grid frame edges (`axisTitlePos`, `setAxisTitleOffset`, Grid mode label dragging) are now stored and applied in screen pixels rather than scaling by `view.zoom`, matching on-chart curve name behavior [0.1.17, 0.1.19]. Axis titles maintain a constant screen distance from the frame and tick labels across zoom levels (preserving the 4 px minimum tick-label clearance) and track the pointer 1:1 during dragging [0.1.17, 0.1.19]. The plot title (`Plot name`) continues to scale in working-area pixels [0.1.17, 0.1.19]. Legacy `titles.x` and `titles.y` offsets from v2.2.2–v2.3.4 are read directly as screen pixels without rescaling [0.1.17, 0.1.19].
+
+## Requirements [2.3.5] - 2026-12-27
+
+### Added
+- **Multi-line `Notes` metadata field:** Added an eighth optional field (`metadata.notes`, up to 20,000 characters) to **Tools → Metadata…** with a vertically resizable multi-line textarea (`Enter` inserts a newline instead of submitting the dialog). Preserves internal line breaks in project JSON (including copies saved via **Save Project Without Image…**), trims leading/trailing whitespace, and is excluded from TXT/CSV exports.
+
+### Fixed
+- **Zoom-invariant axis title offsets:** Axis title `(dx, dy)` offsets from the midpoint of the grid frame edges (bottom for X, left for Y) are now stored and applied in screen pixels rather than scaling by `view.zoom`, matching on-chart curve name behavior. Axis titles maintain a constant screen distance from the frame and tick labels across zoom levels (preserving the 4 px minimum tick-label clearance) and track the pointer 1:1 during dragging in **Grid** mode. The plot title (`Plot name`) continues to scale in working-area pixels. Legacy `titles.x` and `titles.y` offsets from v2.2.2–v2.3.4 are read directly as screen pixels without rescaling.
+
 ## Application [2.3.4] - 2026-12-27
 
 ### Fixed
