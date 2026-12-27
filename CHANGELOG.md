@@ -10,6 +10,16 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.7] - 2026-12-27
+
+### Fixed
+- **Automatic nearest-point re-anchoring for legacy curve names:** When opening a project saved prior to v2.3.6 (`Open Project`, `Open Recent`, or drag-and-drop), any manually positioned on-chart curve name that has `(dx, dy)` offsets but lacks a curve anchor (`t: null`) is now automatically attached to the nearest point on its curve (`migrateLegacyCurveNames`, `nearestOnPoly`), evaluating the curve at 100% zoom relative to its endpoint so placement at 100% zoom remains identical while preventing drift during zooming. The migration runs without marking the project dirty or adding an Undo step, and reports the count of converted labels in the status bar.
+
+## Requirements [2.3.7] - 2026-12-27
+
+### Fixed
+- **Automatic nearest-point re-anchoring for legacy curve names:** When opening a project saved prior to v2.3.6 (`Open Project`, `Open Recent`, or drag-and-drop), any manually positioned on-chart curve name that has `(dx, dy)` offsets but lacks a curve anchor (`t: null`) is now automatically attached to the nearest point on its curve (evaluating the curve at 100% zoom relative to its endpoint so placement at 100% zoom remains identical while preventing drift during zooming). The migration runs without marking the project dirty or adding an Undo step, and reports the count of converted labels in the status bar.
+
 ## Application [2.3.6] - 2026-12-27
 
 ### Fixed
