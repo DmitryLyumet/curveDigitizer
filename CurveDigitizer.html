@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.6';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.7';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -482,14 +482,15 @@ function serAnchorScreen(s, t) {       // the point of the curve with the value 
   const A = r[lo], B = r[lo + 1], d = B.a - A.a, f = d > 0 ? (t - A.a) / d : 0;
   return {x: A.x + f * (B.x - A.x), y: A.y + f * (B.y - A.y)};
 }
-function nearestOnPoly(r, px, py) {    // the point of the curve nearest to (px, py): {t, x, y, d}
-  if (r.length === 1) return {t: r[0].a, x: r[0].x, y: r[0].y, d: Math.hypot(px - r[0].x, py - r[0].y)};
+function nearestOnPoly(r, px, py, e, k) {    // the point of the curve nearest to (px, py): {t, x, y, d}. With e and k: the curve scaled by k about the point e (the migration below)
+  const sx = e ? p => e.x + k * (p.x - e.x) : p => p.x, sy = e ? p => e.y + k * (p.y - e.y) : p => p.y;
+  if (r.length === 1) { const x = sx(r[0]), y = sy(r[0]); return {t: r[0].a, x, y, d: Math.hypot(px - x, py - y)}; }
   let best = null;
   for (let i = 0; i < r.length - 1; i++) {
-    const A = r[i], B = r[i + 1], vx = B.x - A.x, vy = B.y - A.y, L = vx * vx + vy * vy;
-    let f = L > 0 ? ((px - A.x) * vx + (py - A.y) * vy) / L : 0; f = Math.max(0, Math.min(1, f));
-    const x = A.x + f * vx, y = A.y + f * vy, d = Math.hypot(px - x, py - y);
-    if (!best || d < best.d - 1e-9) best = {d, t: A.a + f * (B.a - A.a), x, y};
+    const ax = sx(r[i]), ay = sy(r[i]), vx = sx(r[i + 1]) - ax, vy = sy(r[i + 1]) - ay, L = vx * vx + vy * vy;
+    let f = L > 0 ? ((px - ax) * vx + (py - ay) * vy) / L : 0; f = Math.max(0, Math.min(1, f));
+    const x = ax + f * vx, y = ay + f * vy, d = Math.hypot(px - x, py - y);
+    if (!best || d < best.d - 1e-9) best = {d, t: r[i].a + f * (r[i + 1].a - r[i].a), x, y};
   }
   return best;
 }
@@ -3018,7 +3019,7 @@ function metadataDialog() {
   const ins = META_FIELDS.map(([k, label, hint, opt]) => (opt && opt.multiline)
     ? el('textarea', {value: M[k] || '', placeholder: hint, maxLength: metaMax(opt), rows: 6, title: label, style: 'width:100%;font:inherit;padding:2px 4px;resize:vertical'})        // Enter = a new line (it does not press OK)
     : el('input', {type: 'text', value: M[k] || '', placeholder: hint, maxLength: metaMax(opt), spellcheck: false, title: label}));
-  const body = el('div', {style: 'width:820px'}, ...META_FIELDS.map(([k, label, , opt], i) => { const r = row(label, ins[i]); if (opt && opt.multiline) r.style.alignItems = 'start'; return r; }),
+  const body = el('div', {style: 'width:820px'}, ...META_FIELDS.map(([k, label, , opt], i) => { const r = row(label, ins[i]); r.style.gridTemplateColumns = '130px 1fr'; if (opt && opt.multiline) r.style.alignItems = 'start'; return r; }),
     el('div', {className: 'small', textContent: 'All fields are optional. They are saved in the project file (section "metadata") and are not exported to TXT / CSV.'}));
   let okBtn = null;
   const dlg = modal('Metadata', body, [{t: 'OK', f: () => {
@@ -3155,7 +3156,7 @@ async function projectFromText(txt, name) {
   if (old206) migrateTo206(P);
   P.version = APP_VERSION;
   if (fitWinOpen) closeFitWin();
-  imgCache.key = null; refreshAll(); setMode('process'); fitView(); msg('Project opened: ' + fileName);
+  imgCache.key = null; refreshAll(); setMode('process'); fitView(); const nLegacy = migrateLegacyCurveNames(); if (nLegacy) render(); msg('Project opened: ' + fileName + (nLegacy ? ' — ' + nLegacy + ' curve name(s) of the old file attached to the nearest point of their curves' : ''));
 }
 /* Titles of the projects of v2.3.5 and older (spec 12.2): the position of an axis title / of the plot name was an offset (dx, dy) from the MIDDLE of the side.
    The offset ALONG the side becomes a fraction of the side (read at the zoom 100 %: u = 0.5 + offset / length of the side in working-area px);
@@ -3168,6 +3169,22 @@ function migrateTitleAnchors(o, base) {
   T.y = {u: r4(num(Y.u, 0.5 + num(Y.dy, 0) / H)), dx: num(Y.dx, -78), rot: normRot(Y.rot)};
   const {dx: _dx, ...rest} = PL;
   T.plot = {...base.titles.plot, ...rest, u: r4(num(PL.u, 0.5 + num(PL.dx, 0) / W)), dy: num(PL.dy, -18)};
+}
+/* Names of curves placed by hand in projects of versions before 2.3.6 (spec 12.2): they have the offset (dx, dy) but no anchor t, so they hang on the END of the curve:
+   when the zoom changes, a name that stands near the START of a long curve (or beside it) "travels" across the field, because the end of the curve moves far away.
+   On opening, such a name is attached to the NEAREST point of its curve (t) and keeps its distance from that point (screen px) from then on.
+   The zoom at which the user dropped the name is not stored in the file, so, as for the other old offsets (12.2), the offset is read as at the zoom 100 %:
+   the curve is taken in the size that it has at 100 % (it is scaled about its END, where the name hangs, by 1 / zoom), so at the zoom 100 % the name stays
+   exactly where the old version showed it. Returns the number of the converted names. */
+function migrateLegacyCurveNames() {
+  let n = 0; const k = 1 / (view.zoom || 1);
+  for (const s of P.series) {
+    const L = s.lbl; if (!L || typeof L.t === 'number' || !Number.isFinite(L.dx) || !Number.isFinite(L.dy)) continue;
+    const r = serPoly(s); if (!r) continue;                                   // a series without a curve: nothing to attach to
+    const e = r[r.length - 1], lx = e.x + L.dx, ly = e.y + L.dy, q = nearestOnPoly(r, lx, ly, e, k);
+    L.t = q.t; L.dx = r2(lx - q.x); L.dy = r2(ly - q.y); n++;
+  }
+  return n;
 }
 function migrateTo206(o) {
   const base = defaultProject();
