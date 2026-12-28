@@ -10,6 +10,18 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.8] - 2026-12-28
+
+### Added
+- **Arbitrary rotation angle for curve names (`Angle (°)`):** On-chart curve names (`series[].lbl.rot`) can now be rotated to any integer angle (`0…359°` clockwise; input accepted in `-360…360°` via `normAngle`). Added an **Angle (°)** field under **Format → Series → Curve name** and updated the **Rotate** button step from `90°` to `45°`. Background fill, mouse hit-testing (`inTurnedBox` for drag, double-click, and right-click), and the Grid-mode dashed selection box rotate cleanly with the label at any angle, while axis-aligned bounding boxes (`serLabelMetrics`) are used only for automatic placement at the curve endpoint. Axis titles and the plot name remain restricted to `90°` increments.
+- **Context menu for on-chart labels:** Right-clicking a visible curve name, axis title, or plot name in **any mode** (`Image`, `Grid`, `Digitize`, `Process`) now opens a context menu (`hitNameAt` / `nameMenuItems`, taking priority over Digitize point/line menus) with **Rotate (+45° / +90°)**, **Reset position**, **Hide / Hide axis titles** (showing a status bar hint on where to re-enable), and **Edit in Format…** (activating the series and scrolling to **Curve name**, or opening the corresponding Axis / Plot Area pane). All modifying actions record a single Undo step.
+
+## Requirements [2.3.8] - 2026-12-28
+
+### Added
+- **Arbitrary rotation angle for curve names (`Angle (°)`):** On-chart curve names (`series[].lbl.rot`) can now be rotated to any integer angle (`0…359°` clockwise; input accepted in `-360…360°`). Added an **Angle (°)** field under **Format → Series → Curve name** and updated the **Rotate** button step from `90°` to `45°`. Background fill, mouse hit-testing (drag, double-click, right-click), and the Grid-mode dashed selection box rotate cleanly with the label at any angle. Axis titles and the plot name remain restricted to `90°` increments.
+- **Context menu for on-chart labels:** Right-clicking a visible curve name, axis title, or plot name in **any mode** (`Image`, `Grid`, `Digitize`, `Process`) now opens a context menu with **Rotate (+45° / +90°)**, **Reset position**, **Hide / Hide axis titles** (with a status bar hint on how to re-enable), and **Edit in Format…** (which activates the series and scrolls to **Curve name**, or opens the corresponding Axis / Plot Area pane). All modifying actions record a single Undo step.
+
 ## Application [2.3.7] - 2026-12-27
 
 ### Fixed
