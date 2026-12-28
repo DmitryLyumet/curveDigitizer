@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.7';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.8';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -423,7 +423,7 @@ function normLbl(l, showDefault) {
   l = (l && typeof l === 'object') ? l : {};
   const d = serLblDefault(showDefault), fi = Number.isFinite(+l.font) ? Math.max(6, Math.min(80, Math.round(+l.font))) : d.font;
   const hasPos = Number.isFinite(l.dx) && Number.isFinite(l.dy);
-  return {show: typeof l.show === 'boolean' ? l.show : d.show, font: fi, bg: typeof l.bg === 'string' && l.bg ? l.bg : d.bg, bgNone: !!l.bgNone, rot: normRot(l.rot), t: hasPos && typeof l.t === 'number' && Number.isFinite(l.t) ? l.t : null, dx: hasPos ? l.dx : null, dy: hasPos ? l.dy : null};
+  return {show: typeof l.show === 'boolean' ? l.show : d.show, font: fi, bg: typeof l.bg === 'string' && l.bg ? l.bg : d.bg, bgNone: !!l.bgNone, rot: normAngle(l.rot), t: hasPos && typeof l.t === 'number' && Number.isFinite(l.t) ? l.t : null, dx: hasPos ? l.dx : null, dy: hasPos ? l.dy : null};
 }
 const lblOf = s => s.lbl || serLblDefault(false);
 /* The switch P.titles.curves = {on, all} stands over the individual flags s.lbl.show (the user's own selection):
@@ -454,8 +454,12 @@ function newSeriesShowDefault() { return anyNameSelected(); }        // a new se
 function serLabelMetrics(s) {
   const L = lblOf(s), font = L.font || 14;
   const w0 = Math.max(24, textW('bold ' + font + 'px Arial', String(s.title)) + 10);
-  const h0 = Math.max(20, font * 1.25 + 6);
-  return normRot(L.rot) % 180 === 90 ? {w: h0, h: w0} : {w: w0, h: h0};
+  const h0 = Math.max(20, font * 1.25 + 6), a = normAngle(L.rot);
+  let bw, bh;                                              // the bounding box of the turned rectangle (screen px); exact for the multiples of 90°
+  if (a % 180 === 0) { bw = w0; bh = h0; }
+  else if (a % 180 === 90) { bw = h0; bh = w0; }
+  else { const c = Math.abs(Math.cos(a * Math.PI / 180)), sn = Math.abs(Math.sin(a * Math.PI / 180)); bw = w0 * c + h0 * sn; bh = w0 * sn + h0 * c; }
+  return {w: bw, h: bh, w0, h0, ang: a};                   // w, h: bounding box; w0, h0: the rectangle of the name itself (before the turn); ang: its angle
 }
 /* The source line of a series on the screen, ordered along the connection axis: [{a, x, y}] (a = value along the connection axis; x, y = screen position,
    the drag of the series applied). Computed once per epoch. */
@@ -511,12 +515,16 @@ function serLabelBox(s) {              // null when the name is not shown (spec 
   const auto = !(Number.isFinite(L.dx) && Number.isFinite(L.dy));
   const a = serAnchorScreen(s, auto ? null : L.t); if (!a) return null;
   const m = serLabelMetrics(s);
-  return {x: auto ? a.x + 8 + m.w / 2 : a.x + L.dx, y: auto ? a.y : a.y + L.dy, w: m.w, h: m.h, anchor: a};          // dx, dy: SCREEN px from the anchor point of the curve (not multiplied by the zoom)
+  return {x: auto ? a.x + 8 + m.w / 2 : a.x + L.dx, y: auto ? a.y : a.y + L.dy, w: m.w, h: m.h, w0: m.w0, h0: m.h0, ang: m.ang, anchor: a};          // dx, dy: SCREEN px from the anchor point of the curve (not multiplied by the zoom)
 }
-function hitSeriesLabel(pt) {          // topmost (last drawn) series whose name lies under the point
+function inTurnedBox(b, pt) {           // is the screen point inside the (turned) rectangle of the name: the point is turned back into the system of the name
+  const r = b.ang * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r), dx = pt.x - b.x, dy = pt.y - b.y;
+  return Math.abs(dx * c + dy * sn) <= b.w0 / 2 && Math.abs(-dx * sn + dy * c) <= b.h0 / 2;
+}
+function hitSeriesLabel(pt) {          // topmost (last drawn) series whose name lies under the point; the area of the hit is the DRAWN rectangle at any angle
   for (let i = P.series.length - 1; i >= 0; i--) {
     const b = serLabelBox(P.series[i]);
-    if (b && Math.abs(pt.x - b.x) <= b.w / 2 && Math.abs(pt.y - b.y) <= b.h / 2) return P.series[i];
+    if (b && inTurnedBox(b, pt)) return P.series[i];
   }
   return null;
 }
@@ -530,8 +538,8 @@ function drawSeriesLabel(s) {
     const L = s.lbl;
     ctx.save();
     ctx.font = 'bold ' + (L.font || 14) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.translate(b.x, b.y); ctx.rotate(normRot(L.rot) * Math.PI / 180);
-    const turned = normRot(L.rot) % 180 === 90, w = turned ? b.h : b.w, h = turned ? b.w : b.h;       // b.w / b.h are the SCREEN sizes (swapped for 90° / 270°); the rectangle is drawn in the turned system
+    ctx.translate(b.x, b.y); ctx.rotate(b.ang * Math.PI / 180);
+    const w = b.w0, h = b.h0;       // b.w / b.h are the SCREEN sizes (swapped for 90° / 270°); the rectangle is drawn in the turned system
     if (!L.bgNone) { ctx.fillStyle = L.bg || '#ffffff'; ctx.fillRect(-w / 2, -h / 2, w, h); }
     ctx.fillStyle = '#111'; ctx.fillText(String(s.title), 0, 0);
     ctx.restore();
@@ -539,7 +547,7 @@ function drawSeriesLabel(s) {
 }
 function drawSeriesLabelOverlay() {
   ctx.save(); ctx.strokeStyle = '#0a8a3a'; ctx.setLineDash([2, 2]);
-  for (const s of P.series) { const b = serLabelBox(s); if (b) ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h); }
+  for (const s of P.series) { const b = serLabelBox(s); if (!b) continue; ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang * Math.PI / 180); ctx.strokeRect(-b.w0 / 2, -b.h0 / 2, b.w0, b.h0); ctx.restore(); }
   ctx.restore();
 }
 function newSeries(title) {
@@ -933,7 +941,8 @@ function setPlotTitleCenter(cx, cy) {
 }
 /* Axis titles (spec 7.9): the stored position is the CENTRE of the text, so rotating keeps the centre in place.
    rot: 0 = horizontal (default); each "Rotate" step adds 90° clockwise: 0 → 90 → 180 → 270 → 0. Stored in the project (P.titles.x / .y). */
-function normRot(v) { v = Math.round((+v || 0) / 90) * 90; return ((v % 360) + 360) % 360; }       // 0, 90, 180 or 270
+function normRot(v) { v = Math.round((+v || 0) / 90) * 90; return ((v % 360) + 360) % 360; }       // 0, 90, 180 or 270 (axis titles and the plot name)
+function normAngle(v) { v = Math.round(+v || 0); return ((v % 360) + 360) % 360; }                   // any whole degree 0 … 359 (names of curves, spec 7.13)
 function titleRot(which) { const t = P.titles[which]; return normRot(t && t.rot); }
 function titleFont() { return 'bold ' + P.titles.font + 'px Arial'; }
 function titleMetrics(which, text) {
@@ -1376,9 +1385,44 @@ function deletePoint(ser, p) {
   commit(() => { ser.points = ser.points.filter(q => q !== p && q.id !== p.id); selPts.delete(p.id); });
 }
 
+/* ---------- context menu of the NAMES on the graph (spec 7.15): a name of a curve, of an axis, the plot name — in every mode where the name is visible ---------- */
+function hitNameAt(s) {                 // the same priority as for the drag and the double click: curve name → plot name → axis titles
+  const sl = hitSeriesLabel(s); if (sl) return {kind: 'curve', ser: sl};
+  if (hitPlotTitle(s)) return {kind: 'plot'};
+  const w = hitTitle(s); if (w) return {kind: 'axis', which: w};
+  return null;
+}
+function nameMenuItems(h) {
+  if (h.kind === 'curve') {
+    const sr = h.ser;
+    return [
+      {t: 'Rotate +45°', f: () => commit(() => { sr.lbl.rot = (normAngle(sr.lbl.rot) + 45) % 360; })},
+      {t: 'Reset position', f: () => commit(() => { sr.lbl.t = null; sr.lbl.dx = null; sr.lbl.dy = null; })},
+      {t: 'Hide', f: () => { commit(() => setSeriesNameShow(sr, false)); msg('Name of "' + sr.title + '" hidden (Format → Series → Curve name → Show)'); }},
+      '-',
+      {t: 'Edit in Format…', f: () => { closeMenus(); activate(sr.id); selectFmt('Series'); const g = [...document.querySelectorAll('#fmtBody .fg')].find(x => x.querySelector('.t') && x.querySelector('.t').textContent === 'Curve name'); if (g) g.scrollIntoView({block: 'nearest'}); }}];
+  }
+  if (h.kind === 'plot') {
+    return [
+      {t: 'Rotate +90°', f: () => commit(() => { P.titles.plot.rot = (normRot(P.titles.plot.rot) + 90) % 360; })},
+      {t: 'Reset position', f: () => commit(() => { P.titles.plot.u = 0.5; P.titles.plot.dy = -18; })},
+      {t: 'Hide', f: () => { commit(() => { P.titles.plot.show = false; }); msg('Plot name hidden (Format → Plot Area → Plot name → Show)'); }},
+      '-',
+      {t: 'Edit in Format…', f: () => { closeMenus(); selectFmt('Plot Area'); }}];
+  }
+  const w = h.which;
+  return [
+    {t: 'Rotate +90°', f: () => commit(() => { P.titles[w].rot = (normRot(P.titles[w].rot) + 90) % 360; })},
+    {t: 'Reset position', f: () => commit(() => { const r = normRot(P.titles[w].rot); P.titles[w] = w === 'x' ? {u: 0.5, dy: 62, rot: r} : {u: 0.5, dx: -78, rot: r}; })},
+    {t: 'Hide axis titles', f: () => { commit(() => { P.titles.show = false; }); msg('Axis titles hidden (Format → Plot Area → Display → Show axis titles)'); }},
+    '-',
+    {t: 'Edit in Format…', f: () => { closeMenus(); selectFmt(w === 'x' ? 'Horizontal Axis' : 'Vertical Axis'); }}];
+}
 cv.addEventListener('contextmenu', e => {
   e.preventDefault();
   const s = evS(e);
+  const nh = hitNameAt(s);               // a name under the pointer: its menu (also in Digitize mode: the names are drawn above the points)
+  if (nh) { showCtx(e.clientX, e.clientY, nameMenuItems(nh)); return; }
   if (mode !== 'digitize') return;
   const hp = hitPoint(s);
   if (hp) {
@@ -2473,9 +2517,10 @@ function seriesPane() {
       row('Font size (px)', fld('int', () => lblOf(S()).font, v => LB().font = v, {min: 6, max: 80})),
       row('Background color', colorField(() => lblOf(S()).bg || '#ffffff', v => LB().bg = v, {dis: !!lblOf(S()).bgNone})),
       row('None', fld('check', () => !!lblOf(S()).bgNone, v => LB().bgNone = v)),
-      row('Rotation: ' + normRot(lblOf(S()).rot) + '°', el('button', {textContent: 'Rotate', title: 'Rotate 90° clockwise', onclick: () => commit(() => { LB().rot = (normRot(LB().rot) + 90) % 360; })})),
+      row('Angle (°)', fld('int', () => normAngle(lblOf(S()).rot), v => LB().rot = normAngle(v), {min: -360, max: 360, err: 'A whole number of degrees: −360 … 360 (clockwise)'})),
+      row('Rotation: ' + normAngle(lblOf(S()).rot) + '°', el('button', {textContent: 'Rotate', title: 'Rotate 45° clockwise', onclick: () => commit(() => { LB().rot = (normAngle(LB().rot) + 45) % 360; })})),
       row('', el('button', {textContent: 'Reset position', title: 'Put the name just right of the end of the curve; the rotation is kept', onclick: () => commit(() => { LB().t = null; LB().dx = null; LB().dy = null; })})),
-      el('div', {className: 'small', textContent: 'The name of the series on the graph (it is the series title). Drag it in Grid mode: it is attached to the nearest point of the curve and keeps its distance from that point (in screen pixels) when you zoom or pan. It is hidden when the series or its source line is hidden.'})));
+      el('div', {className: 'small', textContent: 'The name of the series on the graph (it is the series title). Drag it in Grid mode: it is attached to the nearest point of the curve and keeps its distance from that point (in screen pixels) when you zoom or pan. It is hidden when the series or its source line is hidden. The angle is any whole number of degrees (clockwise); Rotate adds 45°. Right-click the name for a short menu.'})));
   }
   if (s) {                         // Column names of THIS series (spec 8.2): last group of the Series element; the precision group moved to Format > Table
     const S = activeSeries;
