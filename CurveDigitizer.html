@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.8';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.3.9';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -907,14 +907,20 @@ function hitTickLabel(s) {             // 'x' / 'y' when the screen point lies o
   for (const r of tickLabelRects()) if (s.x >= r.x0 - 3 && s.x <= r.x1 + 3 && s.y >= r.y0 - 3 && s.y <= r.y1 + 3) return r.ax;
   return null;
 }
+const TITLE_DEFAULT_OFF = {x: 62, y: -78};       // the default distance of an axis title from its axis (screen px)
+const isDefaultOff = (which, off) => Math.abs(off - TITLE_DEFAULT_OFF[which]) < 1e-9;
 function axisTitlePos(which, u, off) {  // screen position of the CENTRE of an axis title: u = position along the side (fraction of its length), off = distance from the side (screen px)
-  const fs = frameS(), m = titleMetrics(which, P.axes[which].title), ext = tickExtent(which);
+  /* A title that was PLACED BY THE USER (any other distance) stands exactly where it was put — also over the digits of the axis (spec 7.9).
+     A title at its DEFAULT distance (it was never moved, or Reset position was used) is pushed out so that it does not touch the digits when they are large. */
+  const fs = frameS();
   if (which === 'x') {
-    const y = fs.b + off;
-    return {x: fs.l + u * (fs.r - fs.l), y: off >= 0 ? Math.max(y, fs.b + ext + TITLE_GAP + m.h / 2) : y};            // on the outer side: not closer than the tick labels
+    let y = fs.b + off;
+    if (isDefaultOff('x', off)) y = Math.max(y, fs.b + tickExtent('x') + TITLE_GAP + titleMetrics('x', P.axes.x.title).h / 2);
+    return {x: fs.l + u * (fs.r - fs.l), y};
   }
-  const x = fs.l + off;
-  return {x: off <= 0 ? Math.min(x, fs.l - ext - TITLE_GAP - m.w / 2) : x, y: fs.t + u * (fs.b - fs.t)};
+  let x = fs.l + off;
+  if (isDefaultOff('y', off)) x = Math.min(x, fs.l - tickExtent('y') - TITLE_GAP - titleMetrics('y', P.axes.y.title).w / 2);
+  return {x, y: fs.t + u * (fs.b - fs.t)};
 }
 function titleBoxes() {
   const T = P.titles;
@@ -922,10 +928,10 @@ function titleBoxes() {
 }
 const alongOf = (c, lo, hi) => (hi - lo) > 1e-9 ? r4((c - lo) / (hi - lo)) : 0.5;
 const r4 = v => Math.round(v * 1e4) / 1e4;
-function setAxisTitleCenter(which, cx, cy) {      // the title is dropped with its centre at (cx, cy): store the position along the axis and the distance from it (after the clearance)
-  const fs = frameS(), T = P.titles[which];
-  if (which === 'x') { T.u = alongOf(cx, fs.l, fs.r); T.dy = r2(axisTitlePos('x', T.u, cy - fs.b).y - fs.b); }
-  else { T.u = alongOf(cy, fs.t, fs.b); T.dx = r2(axisTitlePos('y', T.u, cx - fs.l).x - fs.l); }
+function setAxisTitleCenter(which, cx, cy) {      // the title is dropped with its centre at (cx, cy): store the position along the axis and the distance from it — exactly where it is, no clearance
+  const fs = frameS(), T = P.titles[which], nudge = v => isDefaultOff(which, v) ? v + 0.01 : v;      // a hand-placed value never equals the default exactly (the default would be pushed out from the digits)
+  if (which === 'x') { T.u = alongOf(cx, fs.l, fs.r); T.dy = nudge(r2(cy - fs.b)); }
+  else { T.u = alongOf(cy, fs.t, fs.b); T.dx = nudge(r2(cx - fs.l)); }
 }
 function plotTitlePos(u, dy) {            // the plot name: u along the top side (fraction of its length), dy = distance from the side in screen px (negative: above)
   const fs = frameS(), m = plotTitleMetrics(), y = fs.t + dy;
@@ -2385,7 +2391,7 @@ function axisPane(k) {
       row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { const r = normRot(P.titles[k].rot); P.titles[k] = k === 'x' ? {u: 0.5, dy: 62, rot: r} : {u: 0.5, dx: -78, rot: r}; })})),
       row('Background color', colorField(() => A().titleBg || '#ffffff', v => A().titleBg = v, {dis: !!A().titleBgNone} )),
       row('None', fld( 'check', () => !!A().titleBgNone, v => A().titleBgNone = v)),
-      el('div', {className: 'small', textContent: 'Each press of "Rotate" turns the title by 90° clockwise (0° → 90° → 180° → 270° → 0°). Drag the title with the mouse in Grid mode. The title is attached to its axis: when you zoom or pan it stays at the same place along the axis and at the same distance from it (in screen pixels); it never comes closer than the tick labels. Its position and rotation are saved in the project. "Reset position" keeps the rotation.'})),
+      el('div', {className: 'small', textContent: 'Each press of "Rotate" turns the title by 90° clockwise (0° → 90° → 180° → 270° → 0°). Drag the title with the mouse in Grid mode. The title is attached to its axis: when you zoom or pan it stays at the same place along the axis and at the same distance from it (in screen pixels). You can drag it anywhere, also onto the digits of the axis; at its default place it keeps clear of the digits. Its position and rotation are saved in the project. "Reset position" keeps the rotation.'})),
     lineGroup('Axis line', () => P.grid[k === 'x' ? 'axisX' : 'axisY'])];
 }
 /* Plot Area: px and % of the working area (spec 7.3) */

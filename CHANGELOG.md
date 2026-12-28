@@ -10,6 +10,16 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.3.9] - 2026-12-28
+
+### Changed
+- **Unrestricted placement for dragged axis titles:** User-positioned X and Y axis titles (`axisTitlePos`, `setAxisTitleCenter`) can now be dragged freely anywhere on the canvas—including directly over axis tick numbers (rendered above tick labels with the title's background fill)—without hitting the 4 px tick-label clearance barrier or jumping across tick labels during dragging. Axis titles left in their default position (`u = 0.5`, `dy = 62` for X / `dx = -78` for Y, or restored via **Reset position**) continue to automatically clear large tick labels by 4 px.
+
+## Requirements [2.3.9] - 2026-12-28
+
+### Changed
+- **Unrestricted placement for dragged axis titles:** User-positioned X and Y axis titles can now be dragged freely anywhere on the canvas—including directly over axis tick numbers (rendered above tick labels with the title's background fill)—without hitting the 4 px tick-label clearance barrier or jumping across tick labels during dragging. Axis titles left in their default position (`u = 0.5`, `dy = 62` for X / `dx = -78` for Y, or restored via **Reset position**) continue to automatically clear large tick labels by 4 px.
+
 ## Application [2.3.8] - 2026-12-28
 
 ### Added
