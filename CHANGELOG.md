@@ -10,6 +10,28 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.4.1] - 2026-12-29
+
+### Added
+- **Interactive image stretching in Image mode:** Added square side handles (`8 × 8 px`) at the midpoints of all four edges of the image (`imgSideHandles`, `hitSideHandle`, `istretch`) to stretch or compress it independently along X (left/right handles, `ew-resize`) or Y (top/bottom handles, `ns-resize`). Dragging a handle moves only that edge while keeping the opposite edge anchored in place, automatically enabling **Separate X/Y** (`imgT.separate`, `imgT.sx`, `imgT.sy`), auto-expanding the working area if needed (`ensureCanvasFits`), displaying a live scale readout near the cursor, and resampling from the original via bicubic interpolation on release (single Undo step). Hit priority: corner (rotate) → side handle (stretch) → interior (move).
+- **Version indicator in the status bar:** Added a right-aligned, non-shrinking version cell (`#stVer`, displaying `v2.4.1` from `APP_VERSION`) to the status bar so the active version remains visible regardless of status message length.
+
+### Fixed
+- **`Separate X/Y` scale jump:** Enabling **Separate X/Y** in **Format → Image** now initializes `imgT.sy` directly to the current `imgT.sx` instead of reverting to a stale Y scale value.
+
+## Requirements [2.4.1] - 2026-12-29
+
+### Added
+- **Interactive image stretching in Image mode:** Added square side handles (`8 × 8 px`) at the midpoints of all four edges of the image to stretch or compress it independently along X (left/right handles) or Y (top/bottom handles). Dragging a handle moves only that edge while keeping the opposite edge anchored in place, automatically enabling **Separate X/Y** (`imgT.separate`, `imgT.sx`, `imgT.sy`), auto-expanding the working area if needed, displaying a live scale readout near the cursor, and resampling from the original via bicubic interpolation on release (single Undo step). Hit priority: corner (rotate) → side handle (stretch) → interior (move).
+- **Version indicator in the status bar:** Added a right-aligned version cell (`v2.4.1`, read from `APP_VERSION`) to the status bar that remains visible regardless of status message length.
+
+### Changed
+- **Curve name visibility decoupled from `Source line → Show`:** Hiding a series' source line (`Format → Series → Source line → Show`) now hides only the connecting polyline while keeping its on-chart curve name visible (as long as the series itself is visible).
+- **Removed duplicate line-type warning:** Removed the warning shown in **Format → Series** when source, normalized, and model curves share the same line type.
+
+### Fixed
+- **`Separate X/Y` scale jump:** Enabling **Separate X/Y** in **Format → Image** now initializes the Y scale directly to the current X scale instead of reverting to a stale Y value.
+
 ## Application [2.4.0] - 2026-12-29
 
 ### Changed

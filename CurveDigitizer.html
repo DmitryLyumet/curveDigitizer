@@ -13,8 +13,8 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.4.0';        // shown in Help > About (block Version); also written to the project file (field "version")
-const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
+const APP_VERSION = '2.4.1';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name - file"); NOT written to the project file
 </script>
 
 <!-- >>>>> MARKER 1 of 4: HELP FILE NAME, RUSSIAN. Opened by Help > User Guide > Русский. The file must lie in the same folder as this file. <<<<< -->
@@ -218,6 +218,7 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
 #status{display:flex;gap:0;background:#2b4c7e;color:#fff;align-items:center;font-size:12px}
 #status>div{padding:0 10px;border-right:1px solid #567;white-space:nowrap;overflow:hidden}
 #stMsg{flex:1;color:#ffe08a}
+#status>#stVer{flex:none;border-right:none;color:#cfe0ff;font-variant-numeric:tabular-nums}      /* the version of the application: the right end of the status bar (spec 2.2) */
 .ctx{position:fixed;background:#fff;border:1px solid #aaa;box-shadow:2px 3px 8px rgba(0,0,0,.25);z-index:100;min-width:170px;padding:3px 0}
 .modalBg{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:200;display:flex;align-items:center;justify-content:center}
 .dlg{background:#fff;border:1px solid #888;box-shadow:3px 4px 16px rgba(0,0,0,.35);min-width:340px;max-width:90vw;max-height:90vh;display:flex;flex-direction:column}
@@ -323,7 +324,7 @@ input.bad{border:1px solid #d00!important;background:#fee!important}
   <div class="split" id="spR"></div>
   <div id="right"><select id="fmtSel"></select><div id="fmtBody"></div></div>
  </div>
- <div id="status"><div id="stMode"></div><div id="stXY" style="min-width:230px"></div><div id="stZoom"></div><div id="stSer"></div><div id="stMsg"></div></div>
+ <div id="status"><div id="stMode"></div><div id="stXY" style="min-width:230px"></div><div id="stZoom"></div><div id="stSer"></div><div id="stMsg"></div><div id="stVer"></div></div>
 </div>
 <input type="file" id="fileImg" accept=".bmp,.jpg,.jpeg,.png,image/bmp,image/jpeg,image/png" style="display:none">
 <input type="file" id="fileProj" accept=".json,application/json" style="display:none">
@@ -427,7 +428,7 @@ function normLbl(l, showDefault) {
 }
 const lblOf = s => s.lbl || serLblDefault(false);
 /* The switch P.titles.curves = {on, all} stands over the individual flags s.lbl.show (the user's own selection):
-   - on:  the names are drawn.  all: "all names" (the individual flags are ignored) — it is chosen when the switch is turned on and no name was selected;
+   - on:  the names are drawn.  all: "all names" (the individual flags are ignored) - it is chosen when the switch is turned on and no name was selected;
    - turning ON : no series has Show → ALL names (all = true); some series have Show → only THOSE names (all = false);
    - turning OFF: all names are hidden; the individual flags stay as they are, so the next turning ON starts from the same rules;
    - a change of one Show while "all" is active turns "all" into an explicit selection (every series Show = true) and then applies the change. */
@@ -717,8 +718,8 @@ function restore(js) {
 }
 function undo() { if (!undoStack.length) return; redoStack.push(snap()); restore(undoStack.pop()); setDirty(); refreshAll(); msg('Undo'); }
 function redo() { if (!redoStack.length) return; undoStack.push(snap()); restore(redoStack.pop()); setDirty(); refreshAll(); msg('Redo'); }
-function setDirty() { dirty = true; document.title = '* ' + APP_NAME + ' — ' + fileName; }
-function clearDirty() { dirty = false; document.title = APP_NAME + ' — ' + fileName; }
+function setDirty() { dirty = true; document.title = '* ' + APP_NAME + ' - ' + fileName; }
+function clearDirty() { dirty = false; document.title = APP_NAME + ' - ' + fileName; }
 /* ===================== Image pipeline (always from original) ===================== */
 let proc = {key: null, canvas: null};
 let fastPreview = false;
@@ -745,6 +746,30 @@ function imgCorners() {           // corners of the rotated+scaled original (hit
   return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) =>
     ({x: c0.x + (x * c - y * s) * sx, y: c0.y + (x * s + y * c) * sy}));
 }
+/* Side handles of the picture (Image mode, spec 6.2.1): the middle of each side of the rotated and scaled picture.
+   The left and right handles change the scale X, the top and bottom ones the scale Y. Every side is stretched on its OWN: the side that is dragged follows the mouse,
+   the opposite side stays where it is (the centre of the picture moves by half of the shift). */
+function imgSideMids() {          // canvas coords of the middle of the sides: t, r, b, l
+  const cs = imgCorners(); if (cs.length < 4) return null;
+  const m = (a, b) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+  return {t: m(cs[0], cs[1]), r: m(cs[1], cs[2]), b: m(cs[2], cs[3]), l: m(cs[3], cs[0])};
+}
+function imgSideVec(k) {          // vector (canvas px) from the centre of the picture to the middle of the side k ('l' | 'r' | 't' | 'b'), for the current angle and scales
+  const img = curImg(), a = P.imgT.angle * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), [sx, sy] = scl();
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const v = (k === 'l' || k === 'r') ? {x: -w / 2 * c * sx, y: -w / 2 * sn * sy} : {x: h / 2 * sn * sx, y: -h / 2 * c * sy};      // 'l' and 't'
+  return (k === 'r' || k === 'b') ? {x: -v.x, y: -v.y} : v;
+}
+function imgSideHandles() {       // screen coords
+  const mm = imgSideMids(); if (!mm) return null;
+  const o = {}; for (const k in mm) o[k] = c2s(mm[k].x, mm[k].y);
+  return o;
+}
+function hitSideHandle(s) {       // 'l' | 'r' | 't' | 'b' when the screen point lies on a side handle (the corners have priority: they rotate)
+  const h = imgSideHandles(); if (!h) return null;
+  for (const k of ['l', 'r', 't', 'b']) if (Math.abs(h[k].x - s.x) <= 8 && Math.abs(h[k].y - s.y) <= 8) return k;
+  return null;
+}
 function imgBBox() {              // integer bounding box of the transformed raster (canvas coords)
   if (!curImg()) return null;
   const [tw, th] = tDims(), t = P.imgT;
@@ -770,6 +795,7 @@ function ensureCanvasFits() {     // working area grows (never shrinks automatic
     shiftContent(L, T); t.W += L; t.H += T;
     view.panX -= L * view.zoom; view.panY -= T * view.zoom;
     if (drag && drag.kind === 'imove') { drag.l0 += L; drag.t0 += T; }
+    if (drag && drag.kind === 'istretch') { drag.fx0 += L; drag.fy0 += T; }          // the fixed (opposite) side moves together with the content
   }
   if (b.maxX + L > t.W) t.W = b.maxX + L;
   if (b.maxY + T > t.H) t.H = b.maxY + T;
@@ -910,7 +936,7 @@ function hitTickLabel(s) {             // 'x' / 'y' when the screen point lies o
 const TITLE_DEFAULT_OFF = {x: 62, y: -78};       // the default distance of an axis title from its axis (screen px)
 const isDefaultOff = (which, off) => Math.abs(off - TITLE_DEFAULT_OFF[which]) < 1e-9;
 function axisTitlePos(which, u, off) {  // screen position of the CENTRE of an axis title: u = position along the side (fraction of its length), off = distance from the side (screen px)
-  /* A title that was PLACED BY THE USER (any other distance) stands exactly where it was put — also over the digits of the axis (spec 7.9).
+  /* A title that was PLACED BY THE USER (any other distance) stands exactly where it was put - also over the digits of the axis (spec 7.9).
      A title at its DEFAULT distance (it was never moved, or Reset position was used) is pushed out so that it does not touch the digits when they are large. */
   const fs = frameS();
   if (which === 'x') {
@@ -928,7 +954,7 @@ function titleBoxes() {
 }
 const alongOf = (c, lo, hi) => (hi - lo) > 1e-9 ? r4((c - lo) / (hi - lo)) : 0.5;
 const r4 = v => Math.round(v * 1e4) / 1e4;
-function setAxisTitleCenter(which, cx, cy) {      // the title is dropped with its centre at (cx, cy): store the position along the axis and the distance from it — exactly where it is, no clearance
+function setAxisTitleCenter(which, cx, cy) {      // the title is dropped with its centre at (cx, cy): store the position along the axis and the distance from it - exactly where it is, no clearance
   const fs = frameS(), T = P.titles[which], nudge = v => isDefaultOff(which, v) ? v + 0.01 : v;      // a hand-placed value never equals the default exactly (the default would be pushed out from the digits)
   if (which === 'x') { T.u = alongOf(cx, fs.l, fs.r); T.dy = nudge(r2(cy - fs.b)); }
   else { T.u = alongOf(cy, fs.t, fs.b); T.dx = nudge(r2(cx - fs.l)); }
@@ -1033,8 +1059,8 @@ let drag = null;     // current drag state (interaction module)
 /* ===== The drawing is built from layers (spec 7.14) =====
    paintBelow : background, working area, picture, plot fill, grid with its labels and the titles;
    series, names of the curves, the overlay of the Formulize window;  overlays of the mode, highlights.
-   While a NAME is dragged (axis title, plot name, name of a curve) the picture without that name is painted ONCE into two off-screen layers —
-   A (everything under the name) and B (everything above it, transparent) — and every frame of the drag is only: A, the moving name, B, the overlays.
+   While a NAME is dragged (axis title, plot name, name of a curve) the picture without that name is painted ONCE into two off-screen layers -
+   A (everything under the name) and B (everything above it, transparent) - and every frame of the drag is only: A, the moving name, B, the overlays.
    The cost of a frame no longer depends on the number of curves and points. Any other change of the picture (render()) makes the layers obsolete. */
 let dragSkip = null;                    // {x, y, plot, ser}: the name that is painted by hand during a drag (not in the layers)
 let dragLayer = null;                   // {A, B, w, h, epoch, drag}
@@ -1231,10 +1257,13 @@ function drawImageOverlay() {
     ctx.strokeStyle = '#e07b00'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.beginPath();
     cs.forEach((c, i) => { const q = c2s(c.x, c.y); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
     for (const c of cs) { const q = c2s(c.x, c.y); ctx.fillStyle = '#e07b00'; ctx.beginPath(); ctx.arc(q.x, q.y, 6, 0, Math.PI * 2); ctx.fill(); }
+    const hs = imgSideHandles();           // squares in the middle of the sides: stretching (the round corners rotate)
+    if (hs) for (const k in hs) { const q = hs[k]; ctx.fillStyle = '#e07b00'; ctx.fillRect(q.x - 4, q.y - 4, 8, 8); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(q.x - 4.5, q.y - 4.5, 9, 9); }
     const c0 = imgCenter(), cc = c2s(c0.x, c0.y);
     ctx.strokeStyle = '#e07b00'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cc.x - 7, cc.y); ctx.lineTo(cc.x + 7, cc.y); ctx.moveTo(cc.x, cc.y - 7); ctx.lineTo(cc.x, cc.y + 7); ctx.stroke();
   }
   if (drag && drag.kind === 'rotate') { ctx.fillStyle = '#000'; ctx.font = 'bold 14px Arial'; ctx.fillText(P.imgT.angle.toFixed(2) + '°', drag.sx + 14, drag.sy - 10); }
+  if (drag && drag.kind === 'istretch') { const hz = drag.h === 'l' || drag.h === 'r'; ctx.fillStyle = '#000'; ctx.font = 'bold 14px Arial'; const tx = (hz ? 'X ' + P.imgT.sx.toFixed(2) : 'Y ' + P.imgT.sy.toFixed(2)) + ' %', w = ctx.measureText(tx).width, x = mouseS.x + 14 + w > cv.clientWidth - 4 ? mouseS.x - 14 - w : mouseS.x + 14; ctx.fillText(tx, x, Math.max(16, mouseS.y - 10)); }
 }
 let gridSel = 'move';
 function gridHandles() {
@@ -1286,7 +1315,7 @@ function setMode(m) {
   updateHideBtn(); updateStatus(); refreshTable(); render(); buildMenus();
 }
 function canEditPoints(quiet) { if (mode === 'digitize') return true; if (!quiet) msg('Points can be edited only in Digitize mode'); return false; }
-/* ---------- layer hiding (spec 6.8) — view setting, not in Undo ---------- */
+/* ---------- layer hiding (spec 6.8) - view setting, not in Undo ---------- */
 function setHide(key, v) { P.ui[key] = v; setDirty(); updateHideBtn(); render(); buildMenus(); if (fmtCur === 'Image' || fmtCur === 'Plot Area') buildFmt(); }
 function updateHideBtn() {
   const b = $('#bHide');
@@ -1383,7 +1412,7 @@ function addPointAt(sp) {
   commit(() => { const s = ensureActiveSeries(); const p = {id: uid(), x: v.x, y: v.y, locked: false}; s.points.push(p); nid = p.id; });
   selectPoint(nid);
   const s = activeSeries(), p = s.points.find(q => q.id === nid);
-  if (oor(p)) msg('Point is outside the grid (out of range) — not added to the table');
+  if (oor(p)) msg('Point is outside the grid (out of range) - not added to the table');
 }
 function deletePoint(ser, p) {
   if (ser.locked) { msg('Series is locked'); return; }
@@ -1391,7 +1420,7 @@ function deletePoint(ser, p) {
   commit(() => { ser.points = ser.points.filter(q => q !== p && q.id !== p.id); selPts.delete(p.id); });
 }
 
-/* ---------- context menu of the NAMES on the graph (spec 7.15): a name of a curve, of an axis, the plot name — in every mode where the name is visible ---------- */
+/* ---------- context menu of the NAMES on the graph (spec 7.15): a name of a curve, of an axis, the plot name - in every mode where the name is visible ---------- */
 function hitNameAt(s) {                 // the same priority as for the drag and the double click: curve name → plot name → axis titles
   const sl = hitSeriesLabel(s); if (sl) return {kind: 'curve', ser: sl};
   if (hitPlotTitle(s)) return {kind: 'plot'};
@@ -1498,6 +1527,16 @@ cv.addEventListener('mousedown', e => {
       drag = {kind: 'rotate', a0: P.imgT.angle, ang0: Math.atan2(s.y - c.y, s.x - c.x), sx: s.x, sy: s.y};
       fastPreview = true; return;
     }
+    const sh = hitSideHandle(s);
+    if (sh) {                  // the middle of a side → stretch along X or Y: ONLY this side moves, the opposite side stays where it is
+      const T = P.imgT, mm = imgSideMids();
+      beginOp();
+      if (!T.separate) { T.sy = T.sx; T.separate = true; }                // the sides are stretched independently of each other
+      const opp = {l: 'r', r: 'l', t: 'b', b: 't'}[sh], fixed = mm[opp];
+      const o0 = (sh === 'l' || sh === 'r') ? mm.r.x - mm.l.x : mm.b.y - mm.t.y;      // distance between the two opposite sides along their axis (canvas px)
+      drag = {kind: 'istretch', h: sh, opp, sx: s.x, sy: s.y, fx0: fixed.x, fy0: fixed.y, sx0: T.sx, sy0: T.sy, o0: Math.max(o0, 1e-6)};
+      fastPreview = true; cv.style.cursor = sh === 'l' || sh === 'r' ? 'ew-resize' : 'ns-resize'; return;
+    }
     if (inImage(s)) {          // inside → move
       beginOp(); drag = {kind: 'imove', sx: s.x, sy: s.y, l0: P.imgT.left, t0: P.imgT.top}; cv.style.cursor = 'move';
     }
@@ -1557,6 +1596,18 @@ window.addEventListener('mousemove', e => {
     transformKeepCenter(() => { P.imgT.angle = Math.max(-45, Math.min(45, a)); });
     drag.sx = s.x; drag.sy = s.y; render(); return;
   }
+  if (k === 'istretch') {
+    const T = P.imgT, h = drag.h, hz = h === 'l' || h === 'r', z = view.zoom;
+    const d = (hz ? s.x - drag.sx : s.y - drag.sy) / z;                    // the shift of the mouse along the axis of the side, canvas px
+    const o = drag.o0 + (h === 'r' || h === 'b' ? d : -d);                 // the distance between the two sides: the dragged side follows the mouse
+    const v = Math.max(1, Math.min(1000, Math.round((hz ? drag.sx0 : drag.sy0) * Math.max(o, 0) / drag.o0 * 100) / 100));
+    if (hz) T.sx = v; else T.sy = v;
+    const fv = imgSideVec(drag.opp);                                       // the fixed side must stay at (fx0, fy0): the centre is moved accordingly
+    const [tw, th] = tDims(); T.left = Math.floor(drag.fx0 - fv.x - tw / 2); T.top = Math.floor(drag.fy0 - fv.y - th / 2);
+    ensureCanvasFits();
+    $('#stXY').textContent = 'Image: Scale X = ' + T.sx.toFixed(2) + ' %, Y = ' + T.sy.toFixed(2) + ' %';
+    render(); return;
+  }
   if (k === 'bound') { moveBoundary(drag, s); render(); return; }
 });
 window.addEventListener('mouseup', e => {
@@ -1585,11 +1636,12 @@ window.addEventListener('mouseup', e => {
   if (d.kind === 'serLabel' && d.moved) { const sr = seriesById(d.sid), b = sr && serLabelBox(sr); if (b) reanchorSeriesLabel(sr, b.x, b.y); }          // the dropped name is attached to the NEAREST point of its curve (spec 7.13)
   if (d.kind === 'title' || d.kind === 'plotTitle' || d.kind === 'serLabel' || d.kind === 'frame' || d.kind === 'bound' || d.kind === 'imove') { endOp(); hover(s, e); return; }
   if (d.kind === 'rotate') { fastPreview = false; endOp(); return; }
+  if (d.kind === 'istretch') { fastPreview = false; endOp(); hover(s, e); return; }
 });
 function hover(s, e) {
   if (spaceDown) { cv.style.cursor = 'grab'; return; }
   if (fitWinOpen && mode === 'process' && hitBoundary(s)) { cv.style.cursor = mdl() && mdl().dir === 'xy' ? 'ns-resize' : 'ew-resize'; return; }
-  if (mode === 'image') cv.style.cursor = !curImg() ? 'default' : hitCorner(s) ? ROT_CURSOR : inImage(s) ? 'move' : 'default';
+  if (mode === 'image') { const sh = curImg() && !hitCorner(s) ? hitSideHandle(s) : null; cv.style.cursor = !curImg() ? 'default' : hitCorner(s) ? ROT_CURSOR : sh ? (sh === 'l' || sh === 'r' ? 'ew-resize' : 'ns-resize') : inImage(s) ? 'move' : 'default'; }
   else if (mode === 'grid') {
     if (hitSeriesLabel(s)) { cv.style.cursor = 'move'; return; }
     const p = hitPlotTitle(s); if (p) { cv.style.cursor = 'move'; return; }
@@ -1739,7 +1791,7 @@ function refreshLeft() {          // left panel: Title + column names + table (n
   if (fmtCur === 'Series') refreshSerList();
   updateStatus();
 }
-/* Activation of a series — only by explicit choice in the Series list (spec 8.5). View action, not undoable. */
+/* Activation of a series - only by explicit choice in the Series list (spec 8.5). View action, not undoable. */
 function activate(id) {
   if (P.ui.active === id) return;
   if (editing) finishEdit(true);
@@ -1950,7 +2002,7 @@ TW.addEventListener('contextmenu', e => {
   if (td && !cellSelected(+td.dataset.r, +(td.dataset.c || 0))) { const r = +td.dataset.r, c = td.dataset.c !== undefined ? +td.dataset.c : 0; tsel = {rects: [{r0: r, c0: c, r1: r, c1: td.dataset.c !== undefined ? c : 3}], act: {r, c}}; refreshTable(); }
   const onlyR = tsel.rects.length && tsel.rects.every(q => Math.min(q.c0, q.c1) >= 2), ro = mode !== 'digitize';
   showCtx(e.clientX, e.clientY, [
-    {t: 'Copy', f: tableCopy}, {t: 'Paste', dis: ro || onlyR, f: () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read was denied — use Ctrl+V'))},
+    {t: 'Copy', f: tableCopy}, {t: 'Paste', dis: ro || onlyR, f: () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read was denied - use Ctrl+V'))},
     {t: 'Delete', dis: ro || onlyR, f: tableDelete},
     {t: 'Insert Before', dis: ro, f: () => tableInsert(false)}, {t: 'Insert After', dis: ro, f: () => tableInsert(true)}]);
 });
@@ -1962,7 +2014,7 @@ function filled(r, c) {
 }
 function lastFilledRow(c) { for (let r = nRowsAll() - 1; r >= 0; r--) if (filled(r, c)) return r; return -1; }
 function firstFilledRow(c) { const n = nRowsAll(); for (let r = 0; r < n; r++) if (filled(r, c)) return r; return -1; }
-function edgeV(r, c, dir) {           // Ctrl+↓ / Ctrl+↑ — per column, '*' row is not data
+function edgeV(r, c, dir) {           // Ctrl+↓ / Ctrl+↑ - per column, '*' row is not data
   const n = nRowsAll(), nx = r + dir;
   if (nx < 0 || nx >= n) return r;
   if (filled(r, c) && filled(nx, c)) { let k = nx; while (k + dir >= 0 && k + dir < n && filled(k + dir, c)) k += dir; return k; }
@@ -2116,7 +2168,7 @@ function tableInsert(after) {
     });
     const r2 = tRows.findIndex(p => p.id === nid);
     if (r2 >= 0) { tsel = {rects: [{r0: r2, c0: 1, r1: r2, c1: 1}], act: {r: r2, c: 1}}; paintSel(); TW.focus(); const td = TW.querySelector(`td[data-r="${r2}"][data-c="1"]`); if (td) td.scrollIntoView({block: 'nearest'}); }
-    msg('New source point at X = ' + full(+x.toPrecision(12)) + ' — enter Y (X can be corrected)');
+    msg('New source point at X = ' + full(+x.toPrecision(12)) + ' - enter Y (X can be corrected)');
     return;
   }
   const r = a.r, ref = tRows[r] ? tRows[r].id : null;
@@ -2451,7 +2503,7 @@ function refreshSerList() {
   L.innerHTML = '';
   for (const s of P.series) {
     const d = el('div', {className: 'sl' + (s.id === P.ui.active ? ' act' : '')});
-    d.innerHTML = `<span class="sw" style="background:${s.color}"></span><span class="nm"></span><span class="ic" title="${s.visible ? 'Visible — click to hide' : 'Hidden — click to show'}">${s.visible ? '◉' : '○'}</span><span class="ic" title="${s.locked ? 'Locked — click to unlock' : 'Unlocked — click to lock'}" style="${s.locked ? 'color:#c00;font-weight:700' : ''}">${s.locked ? '■' : '□'}</span>`;
+    d.innerHTML = `<span class="sw" style="background:${s.color}"></span><span class="nm"></span><span class="ic" title="${s.visible ? 'Visible - click to hide' : 'Hidden - click to show'}">${s.visible ? '◉' : '○'}</span><span class="ic" title="${s.locked ? 'Locked - click to unlock' : 'Unlocked - click to lock'}" style="${s.locked ? 'color:#c00;font-weight:700' : ''}">${s.locked ? '■' : '□'}</span>`;
     d.querySelector('.nm').textContent = s.title;
     const ics = d.querySelectorAll('.ic');
     ics[0].onclick = ev => { ev.stopPropagation(); commit(() => { seriesById(s.id).visible = !s.visible; }); };
@@ -2599,14 +2651,15 @@ function buildFmt() {
       row('Left', fld('int', () => T().left, v => { T().left = v; ensureCanvasFits(); })),
       row('Top', fld('int', () => T().top, v => { T().top = v; ensureCanvasFits(); })),
       row('', el('button', {textContent: 'Reset position', onclick: () => commit(() => { P.imgT.left = 0; P.imgT.top = 0; ensureCanvasFits(); })})),
-      el('div', {className: 'small', textContent: 'Image mode: drag inside the image to move it (1 px steps); arrow keys move by 1 px (Shift: 10 px). The grid stays in place.'})),
+      el('div', {className: 'small', textContent: 'Image mode: drag inside the image to move it (1 px steps); arrow keys move by 1 px (Shift: 10 px). The grid stays in place. The round corners rotate the image, the squares in the middle of the sides stretch it.'})),
       grp('Rotation (about image centre)',
         row('Angle (°, ±45, 0.01)', fld('num', () => T().angle, v => transformKeepCenter(() => { T().angle = v; }), {min: -45, max: 45, round: 2, show: v => v.toFixed(2)})),
         el('div', {className: 'small', textContent: 'Image mode: grab an image corner (arc cursor) and drag along an arc. Shift = 0.1° steps.'})),
       grp('Scale (resampling, bicubic)',
-        row('Separate X/Y', fld('check', () => T().separate, v => transformKeepCenter(() => { T().separate = v; if (!v) T().sy = T().sx; }))),
+        row('Separate X/Y', fld('check', () => T().separate, v => transformKeepCenter(() => { T().separate = v; T().sy = T().sx; }))),          // turning it on starts from the same scale for Y (an old Y value must not come back)
         row(T().separate ? 'Scale X (%)' : 'Scale (%)', fld('num', () => T().sx, v => transformKeepCenter(() => { T().sx = v; }), {min: 1, max: 1000})),
-        ...(T().separate ? [row('Scale Y (%)', fld('num', () => T().sy, v => transformKeepCenter(() => { T().sy = v; }), {min: 1, max: 1000}))] : []))];
+        ...(T().separate ? [row('Scale Y (%)', fld('num', () => T().sy, v => transformKeepCenter(() => { T().sy = v; }), {min: 1, max: 1000}))] : []),
+        el('div', {className: 'small', textContent: 'Image mode: drag the middle of a side of the image (the small square) to stretch it along X (left / right side) or Y (top / bottom side). Only the side that you drag moves; the opposite side stays in place. The two scales are independent.'}))];
     add(...imgGroups,
       grp('Working area (white border around the image)',
         row('Width (px)', cw), row('Height (px)', ch), row('Anchor', an),
@@ -2712,7 +2765,7 @@ function openHelp(lang) {
   if (!name) { msg('Help file name is not set (marker ' + lang.marker + ' at the top of the application file)'); return; }
   let w = null;
   try { w = window.open(name, '_blank'); } catch (e) { /* handled below */ }
-  if (!w) msg('The browser blocked the help window — allow pop-ups for this page, or open "' + name + '" from the application folder');
+  if (!w) msg('The browser blocked the help window - allow pop-ups for this page, or open "' + name + '" from the application folder');
   else msg('Help: ' + name + ' (the file must lie in the same folder as the application)');
 }
 /* "User Guide" item. dir = 'right': arrow ▸ at the right end, the language list opens to the right (Help MENU in the menu bar, there is room on the right);
@@ -2806,7 +2859,7 @@ function buildMenus() {
       '-', ['Save Project', 'Ctrl+S', save], ['Save Project As…', 'Ctrl+Shift+S', saveAs], ['Save Project Without Image…', '', saveWithoutImage, !curImg()], ['Close Project', '', closeProject], '-',
       ['Open Image…', '', () => pickImage(true)], ['Save Image…', '', saveImage, !curImg()], ['Remove Image', '', removeImage, !curImg()], '-', ['Export TXT…', '', () => exportData('txt')], ['Export CSV…', '', () => exportData('csv')], '-', ['Project Settings…', '', projectSettings]],
     Edit: [['Undo', 'Ctrl+Z', undo, !undoStack.length], ['Redo', 'Ctrl+Y', redo, !redoStack.length], '-',
-      ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied — click the table and press Ctrl+V')), mode !== 'digitize'],
+      ['Copy', 'Ctrl+C', tableCopy], ['Paste', 'Ctrl+V', () => navigator.clipboard.readText().then(tablePaste).catch(() => msg('Clipboard read denied - click the table and press Ctrl+V')), mode !== 'digitize'],
       ['Delete', 'Del', tableDelete, mode !== 'digitize'], ['Select All', 'Ctrl+A', tableSelectAll],['Clear Selection', 'Ctrl+Shift+A', clearAllSelection, !hasCellSelection()]],
     View: [['Fit', 'F', fitCmd], ['Zoom In', '', () => zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2)], ['Zoom Out', '', () => zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2)], '-',
       [((P.imgT.transp || 0) < 100 ? 'Hide' : 'Show') + ' Image', '', () => commit(() => { P.imgT.transp = (P.imgT.transp || 0) < 100 ? 100 : 0; }), !curImg()],
@@ -2816,7 +2869,7 @@ function buildMenus() {
     Mode: [[(mode === 'image' ? '● ' : '') + 'Image', 'I', () => setMode('image')], [(mode === 'grid' ? '● ' : '') + 'Grid', 'G', () => setMode('grid')],
       [(mode === 'digitize' ? '● ' : '') + 'Digitize', 'D', () => setMode('digitize')], [(mode === 'process' ? '● ' : '') + 'Process', 'P', () => setMode('process')],
       ['sub:Normalize', '', () => { setMode('process'); renormDialog(); }], ['sub:Formulize', '', () => { setMode('process'); openFitWin(); }]],
-    Series: [['Add', '', newSeriesCmd], ['Rename…', '', () => s && renameSeries(s.id), !s], ['Duplicate (Copy)', '', () => { seriesClipboard = JSON.parse(JSON.stringify(s)); msg('Copied — right-click the grid (Digitize) → Paste Series'); }, !s],
+    Series: [['Add', '', newSeriesCmd], ['Rename…', '', () => s && renameSeries(s.id), !s], ['Duplicate (Copy)', '', () => { seriesClipboard = JSON.parse(JSON.stringify(s)); msg('Copied - right-click the grid (Digitize) → Paste Series'); }, !s],
       ['Delete', '', () => s && deleteSeries(s.id), !s || (s && s.locked)], ['Lock / Unlock', '', () => commit(() => { activeSeries().locked = !activeSeries().locked; }), !s],
       ['Show / Hide', '', () => commit(() => { activeSeries().visible = !activeSeries().visible; }), !s]],
     Tools: [['Validate Sheet', '', validateSheet], ['Interpolation Methods…', '', () => methodConfig(P.renormCfg.method === 'ss' || P.renormCfg.method === 'rbf' ? P.renormCfg.method : 'ss')],
@@ -2847,6 +2900,7 @@ function buildMenus() {
 }
 window.addEventListener('mousedown', e => { if (!e.target.closest('.menu')) closeMenus(); });
 function updateStatus(s, val) {
+  const vEl = $('#stVer'); vEl.textContent = 'v' + APP_VERSION; vEl.title = APP_NAME + ' ' + APP_VERSION;
   $('#stMode').textContent = 'Mode: ' + ({image: 'Image', grid: 'Grid', digitize: 'Digitize', process: 'Process'})[mode];
   if (s) {
     const v = val || s2v(s.x, s.y);
@@ -2874,7 +2928,7 @@ function refreshAll() {
 }
 
 /* ===================== Dialogs ===================== */
-/* ===== Modal dialogs (spec 2.9) — ONE rule for all of them =====
+/* ===== Modal dialogs (spec 2.9) - ONE rule for all of them =====
    While any element .modalBg exists:
    - no hot key of the application acts (I, G, D, P, F, arrows, Delete, Space, Ctrl+Z / Y / N / O / S …): the window handler and the table handler ignore the keyboard;
    - the browser's own Ctrl+S / Ctrl+O dialogs are suppressed as well;
@@ -2968,7 +3022,7 @@ function projectSettings() {
 function validateSheet() {
   let n = 0, lk = 0;
   for (const s of P.series) for (const p of s.points) if (oor(p)) { if (p.locked || s.locked) lk++; else n++; }
-  if (!n) { msg(lk ? lk + ' out-of-range points are locked — not removed' : 'Validate Sheet: no out-of-range points'); return; }
+  if (!n) { msg(lk ? lk + ' out-of-range points are locked - not removed' : 'Validate Sheet: no out-of-range points'); return; }
   if (!ask('Delete ' + n + ' out-of-range point(s)?' + (lk ? '\n(' + lk + ' locked point(s) will be kept.)' : ''))) return;
   commit(() => { for (const s of P.series) if (!s.locked) s.points = s.points.filter(p => !(oor(p) && !p.locked)); });
   msg(n + ' out-of-range points removed' + (lk ? '; ' + lk + ' locked points skipped' : ''));
@@ -3015,7 +3069,7 @@ async function setImageFile(file, replace) {
       P.imageId = id; Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, W: w, H: h, left: 0, top: 0});
     });
     imgCache.key = null;
-    msg('Image loaded — the grid and the series are kept; fit the image to the grid (Image mode) or the grid to the image (Grid mode)');
+    msg('Image loaded - the grid and the series are kept; fit the image to the grid (Image mode) or the grid to the image (Grid mode)');
   } else {
     commit(() => {
       P.imageId = id; Object.assign(P.imgT, {angle: 0, sx: 100, sy: 100, separate: false, W: w, H: h, left: 0, top: 0});
@@ -3111,7 +3165,7 @@ function pickImage(replace) {
       .catch(e => { if (!e || e.name !== 'AbortError') fallback(); });
   } else fallback();
 }
-function projectToJSON(noImage) {       // noImage: a copy for publication — exactly the project as it is after "Remove Image" (spec 6.9, 12.2)
+function projectToJSON(noImage) {       // noImage: a copy for publication - exactly the project as it is after "Remove Image" (spec 6.9, 12.2)
   const o = JSON.parse(JSON.stringify(P));
   for (const s of o.series) for (const p of s.points) p.outOfRange = oor(p);
   /* order of the sections (spec 12.1): "version", "metadata" (readable at the top of the file), everything else, and the picture LAST;
@@ -3207,7 +3261,7 @@ async function projectFromText(txt, name) {
   if (old206) migrateTo206(P);
   P.version = APP_VERSION;
   if (fitWinOpen) closeFitWin();
-  imgCache.key = null; refreshAll(); setMode('process'); fitView(); const nLegacy = migrateLegacyCurveNames(); if (nLegacy) render(); msg('Project opened: ' + fileName + (nLegacy ? ' — ' + nLegacy + ' curve name(s) of the old file attached to the nearest point of their curves' : ''));
+  imgCache.key = null; refreshAll(); setMode('process'); fitView(); const nLegacy = migrateLegacyCurveNames(); if (nLegacy) render(); msg('Project opened: ' + fileName + (nLegacy ? ' - ' + nLegacy + ' curve name(s) of the old file attached to the nearest point of their curves' : ''));
 }
 /* Titles of the projects of v2.3.5 and older (spec 12.2): the position of an axis title / of the plot name was an offset (dx, dy) from the MIDDLE of the side.
    The offset ALONG the side becomes a fraction of the side (read at the zoom 100 %: u = 0.5 + offset / length of the side in working-area px);
@@ -3266,7 +3320,7 @@ function migrateTo206(o) {
     if (s.pd === undefined) s.pd = 5;
   }
 }
-/* Projects of v1.8.x (spec 12.2): the flag "Non-negative" becomes explicit (on) in every model; nothing is recomputed —
+/* Projects of v1.8.x (spec 12.2): the flag "Non-negative" becomes explicit (on) in every model; nothing is recomputed -
    the constraint starts to act at the next fit */
 function migrateTo19() { for (const s of P.series) if (s.model && s.model.nonNeg === undefined) s.model.nonNeg = true; }
 /* Projects of v1.7.x (spec 12.2): the Excel cell addresses of the old Start cell / Arguments fields are reset to the
@@ -3299,7 +3353,7 @@ function confirmDiscard() { return !dirty || confirm('There are unsaved changes.
 function newProject() {                 // an EMPTY project, no dialog (spec 12.2): 1000 × 700 working area, default values
   if (!confirmDiscard()) return;
   resetToStartupState();
-  msg('New empty project — open an image (File → Open Image… or drag & drop) or work without one');
+  msg('New empty project - open an image (File → Open Image… or drag & drop) or work without one');
 }
 async function closeProject() {
   if (!dirty) {
@@ -3420,13 +3474,13 @@ async function openRecent(key) {
   const h = e.handle;
   try {
     let perm = await h.queryPermission({mode: 'readwrite'});
-    if (perm !== 'granted') perm = await h.requestPermission({mode: 'readwrite'});     // needs the user's click (menu item) — done once per browser session
+    if (perm !== 'granted') perm = await h.requestPermission({mode: 'readwrite'});     // needs the user's click (menu item) - done once per browser session
     if (perm !== 'granted') { perm = await h.queryPermission({mode: 'read'}); if (perm !== 'granted') perm = await h.requestPermission({mode: 'read'}); }
     if (perm !== 'granted') { msg('Access to "' + e.name + '" was not granted'); return; }
   } catch (x) { msg('Cannot access "' + e.name + '": ' + (x && x.message || x)); return; }
   let f;
   try { f = await h.getFile(); }
-  catch (x) { msg('"' + e.name + '" was not found (moved or deleted) — removed from the list'); await recentRemove(key); return; }
+  catch (x) { msg('"' + e.name + '" was not found (moved or deleted) - removed from the list'); await recentRemove(key); return; }
   await projectFromText(await f.text(), f.name); fileHandle = h; recentAdd(h);
 }
 async function writeHandle(h, txt) { const w = await h.createWritable(); await w.write(txt); await w.close(); }
@@ -3620,7 +3674,7 @@ function renormHash(s, axis) {
   const pts = goodPts(s).map(p => [p.x, p.y]).sort((u, v) => u[0] - v[0] || u[1] - v[1]);
   return JSON.stringify([pts, a.min, a.max, a.origin, a.major, a.minorPct]);
 }
-/* core algorithm — returns records {a, b, seg} */
+/* core algorithm - returns records {a, b, seg} */
 function renormSeries(s, axis, step, method, cfg) {
   const o = axis === 'x' ? 'y' : 'x';
   const pts = orderPts(goodPts(s), axis);
@@ -3668,7 +3722,7 @@ function renormDialog() {
   const me = el('select'); METHODS.forEach(m => me.append(el('option', {value: m.v, textContent: m.t}))); me.value = C.method;
   const sc = el('select'); [['active', 'Active series'], ['visible', 'All visible series']].forEach(([v, t]) => sc.append(el('option', {value: v, textContent: t}))); sc.value = C.scope;
   const info = el('div', {className: 'small'});
-  const upd = () => { info.textContent = (me.value === 'ss' ? 'p = ' + C.ss.p : me.value === 'rbf' ? 'λ = ' + C.rbf.lambda : 'no parameters') + (methodConfigured(me.value) ? '' : ' — NOT CONFIGURED'); };
+  const upd = () => { info.textContent = (me.value === 'ss' ? 'p = ' + C.ss.p : me.value === 'rbf' ? 'λ = ' + C.rbf.lambda : 'no parameters') + (methodConfigured(me.value) ? '' : ' - NOT CONFIGURED'); };
   me.onchange = () => { if (!methodConfigured(me.value)) { alert('Method "' + me.options[me.selectedIndex].text + '" is not configured. Please configure it.'); methodConfig(me.value, upd); } upd(); };
   upd();
   const body = el('div', {style: 'width:430px'}, row('Leading axis', ax), row('Step', st), row('Interpolation method', me),
@@ -3701,7 +3755,7 @@ function methodConfig(m, cb) {
   const body = el('div', {style: 'width:400px'},
     m === 'ss' ? row('Smoothing p (0…1)', inp) : row('Smoothing λ (≥ 0)', inp),
     el('div', {className: 'small', textContent: m === 'ss' ? 'p = 0: exact interpolation (natural cubic spline); p = 1: straight line (least squares). Internally a logarithmic scale of the roughness penalty is used.' : 'Kernel: thin-plate spline φ(r) = r²·ln r. λ = 0: exact interpolation; larger λ: stronger smoothing.'}));
-  modal((m === 'ss' ? 'Smoothing Spline' : 'RBF') + ' — configuration', body, [{t: 'OK', f: () => {
+  modal((m === 'ss' ? 'Smoothing Spline' : 'RBF') + ' - configuration', body, [{t: 'OK', f: () => {
     const v = parseNum(inp.value);
     if (m === 'ss' ? !(v >= 0 && v <= 1) : !(v >= 0)) { inp.classList.add('bad'); return false; }
     commit(() => { if (m === 'ss') P.renormCfg.ss = {p: v, configured: true}; else P.renormCfg.rbf = {lambda: v, configured: true}; });
@@ -4115,7 +4169,7 @@ async function runFit(which, opt = {}) {
   const epsOf = p => m.comps[fragOf(m, cc, pvals(m), p.a)].eps;
   const wt = pts.map(() => 1);
   /* non-negativity: penalty rows on the check grid (restricted to the fragment for Fit Fragment) */
-  let GR = null, gx = [], Wc = 3, Wd = 1;      // Wd: the strongest data weight — the constraint is always Wc times stronger
+  let GR = null, gx = [], Wc = 3, Wd = 1;      // Wd: the strongest data weight - the constraint is always Wc times stronger
   if (m.nonNeg !== false) { GR = negGrid(s, m); if (GR) gx = k >= 0 ? GR.xs.filter(x => fragOf(m, cc, V0, x) === k) : GR.xs; }
   const negViol = V => {          // grid points below the margin: {x, y, e}
     const out = [], F0 = m.forceZero ? evalF(m, cc, V, m.x0) : 0;
@@ -4209,24 +4263,24 @@ function recommend(s, m, ev) {
   const px = (A.max - A.min) / ((m.dir === 'xy' ? F.r - F.l : F.b - F.t) || 1);
   ev.fr.forEach((fr, k) => {
     if (!fr.nv) return;
-    if (sc && sc.active.has(k)) recs.push({t: `Fragment ${k + 1}: non-negativity (function ≥ 0) limits the fit here — use Power or Softplus for this fragment, add a fragment or move a boundary.`});
+    if (sc && sc.active.has(k)) recs.push({t: `Fragment ${k + 1}: non-negativity (function ≥ 0) limits the fit here - use Power or Softplus for this fragment, add a fragment or move a boundary.`});
     if (m.comps[k].eps < px) recs.push({t: `Fragment ${k + 1}: ε (${full(m.comps[k].eps)}) is smaller than the digitizing uncertainty (≈1 px = ${full(+px.toPrecision(3))}). Check ε or the points.`});
     const as = fr.bad.map(p => p.a), lo = k > 0 ? m.bounds[k - 1].c : Math.min(...ev.d.pts.map(p => p.a)), hi = k < m.bounds.length ? m.bounds[k].c : Math.max(...ev.d.pts.map(p => p.a));
     const nearB = fr.bad.filter(p => m.bounds.some(b => Math.abs(p.a - b.c) < 3 * b.d));
     const spread = (Math.max(...as) - Math.min(...as)) / ((hi - lo) || 1);
-    if (nearB.length >= fr.bad.length / 2) recs.push({t: `Fragment ${k + 1}: points out of tolerance lie near a boundary — shift the boundary c or reduce the transition width d (not below ½ of the mean point step).`});
+    if (nearB.length >= fr.bad.length / 2) recs.push({t: `Fragment ${k + 1}: points out of tolerance lie near a boundary - shift the boundary c or reduce the transition width d (not below ½ of the mean point step).`});
     else if (spread < 0.45 && m.comps.length < 5) {
       const c = (Math.max(...as) + Math.min(...as)) / 2;
-      recs.push({t: `Fragment ${k + 1}: out-of-tolerance points are concentrated around ${full(+c.toPrecision(5))} — add a fragment with a boundary there.`, apply: () => commit(() => { insertFragment(activeSeries().model, activeSeries(), k, c); })});
-    } else if (m.comps.length < 5) recs.push({t: `Fragment ${k + 1}: out-of-tolerance points are spread over the whole fragment — change the component type (e.g. power → polynomial) or add a fragment.`,
+      recs.push({t: `Fragment ${k + 1}: out-of-tolerance points are concentrated around ${full(+c.toPrecision(5))} - add a fragment with a boundary there.`, apply: () => commit(() => { insertFragment(activeSeries().model, activeSeries(), k, c); })});
+    } else if (m.comps.length < 5) recs.push({t: `Fragment ${k + 1}: out-of-tolerance points are spread over the whole fragment - change the component type (e.g. power → polynomial) or add a fragment.`,
       apply: () => commit(() => { insertFragment(activeSeries().model, activeSeries(), k, (lo + hi) / 2); }), at: 'Add fragment'});
-    else recs.push({t: `Fragment ${k + 1}: already 5 fragments — change the component type or increase ε.`});
+    else recs.push({t: `Fragment ${k + 1}: already 5 fragments - change the component type or increase ε.`});
   });
   if (m.nonNeg !== false) {
     const cc = modelCompiled(m), V = pvals(m); let nlow = 0;
     for (const p of ev.d.pts) {
       const e = m.comps[fragOf(m, cc, V, p.a)].eps;
-      if (p.f < -e) { if (++nlow <= 5) recs.push({t: `Point (${nmv.arg} = ${dd(p.a, 4)}, ${nmv.fn} = ${dd(p.f, 4)}) lies below zero — check or move it (the model cannot go below 0).`}); }
+      if (p.f < -e) { if (++nlow <= 5) recs.push({t: `Point (${nmv.arg} = ${dd(p.a, 4)}, ${nmv.fn} = ${dd(p.f, 4)}) lies below zero - check or move it (the model cannot go below 0).`}); }
     }
     if (nlow > 5) recs.push({t: `… and ${nlow - 5} more point(s) below zero.`});
     if (sc && !sc.ok) recs.push({t: `Non-negativity is not satisfied (${negMsg(m, sc)}). Try Power or Softplus components, another boundary position, or switch "Non-negative" off.`});
@@ -4579,7 +4633,7 @@ function argFnNames(m, s) {              // names of the argument and the functi
 function refreshFitWin() {
   if (!fitWin || !fitWinOpen) return;
   const s = activeSeries(), body = $('#fitBody'); const sc = body.scrollTop; body.innerHTML = '';
-  $('#fitTitle').textContent = 'Formulize — ' + (s ? s.title : '');
+  $('#fitTitle').textContent = 'Formulize - ' + (s ? s.title : '');
   if (!s) { body.append(el('div', {textContent: 'No active series.'})); return; }
   if (!s.model) { body.append(el('div', {textContent: 'This series has no model. '}), el('button', {textContent: 'Create model', onclick: () => commit(() => { activeSeries().model = createModel(activeSeries()); })})); return; }
   const m = s.model, cc = modelCompiled(m), dis = fitBusy, L = bLim(s, m);
@@ -4734,7 +4788,7 @@ function refreshFitWin() {
     if (Ee.err) { setFitStatus(Ee.err); msg(Ee.err); return; }
     const r = excelLayout(ss, md); if (!r) { alert('Formula error in a component'); return; }
     if (formulaOnly) copyText(r.formula).then(() => msg('Excel formula copied (for ' + r.formulaCell + ')'));
-    else copyText(r.block).then(() => msg('Excel block copied — paste at ' + r.pasteAt + (r.copy ? ' (with arguments)' : ' (without arguments)')));
+    else copyText(r.block).then(() => msg('Excel block copied - paste at ' + r.pasteAt + (r.copy ? ' (with arguments)' : ' (without arguments)')));
   };
   const btnsBox = el('div', {style: 'display:flex;flex-wrap:nowrap;gap:4px;align-items:center;min-width:0'},
     el('button', {style: 'padding:4px 8px', textContent: 'Validate', title: 'Update the formula and check it against Excel limits on [min, max] of the argument axis', onclick: () => { valRes = {key: valKey(s, m), r: validateExcel(activeSeries(), mdl())}; refreshFitWin(); }}),
@@ -4795,13 +4849,13 @@ function refreshFitResults() {
       else if (r.ok) vb.append(el('div', {className: 'vok', textContent: '✔ Excel formula is valid on [' + dd(r.range[0], 6) + ', ' + dd(r.range[1], 6) + '].'}));
       else {
         const box = el('div', {className: 'verr'}); box.append(el('div', {style: 'font-weight:600', textContent: '✖ Excel would return an error on [' + dd(r.range[0], 6) + ', ' + dd(r.range[1], 6) + ']:'}));
-        for (const g of r.list) box.append(el('div', {textContent: '• Fragment ' + (g.k + 1) + ', ' + g.fn + ': ' + g.why + ' — at x from ' + dd(g.x0, 6) + ' to ' + dd(g.x1, 6) + ' (' + g.n + ' check points). Recommendation: ' + g.rec + '.'}));
+        for (const g of r.list) box.append(el('div', {textContent: '• Fragment ' + (g.k + 1) + ', ' + g.fn + ': ' + g.why + ' - at x from ' + dd(g.x0, 6) + ' to ' + dd(g.x1, 6) + ' (' + g.n + ' check points). Recommendation: ' + g.rec + '.'}));
         vb.append(box);
       }
       if (r.neg) vb.append(el('div', {className: r.neg.ok ? 'vok' : 'verr', textContent: r.neg.ok
         ? '✔ Non-negative: function ≥ 0 on [' + dd(r.neg.lo, 6) + ', ' + dd(r.neg.hi, 6) + '] (' + r.neg.xs.length + ' check points).'
         : '✖ Non-negative violated: ' + negMsg(mdl(), r.neg) + '.'}));
-    } else if (valRes) vb.append(el('div', {className: 'small', textContent: 'Model changed since the last validation — press Validate again.'}));
+    } else if (valRes) vb.append(el('div', {className: 'small', textContent: 'Model changed since the last validation - press Validate again.'}));
   }
   drawResiduals(s, m, ev);
 }
