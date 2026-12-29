@@ -10,6 +10,203 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.4.1] - 2026-12-29
+
+### Added
+- **Interactive image stretching in Image mode:** Added square side handles (`8 × 8 px`) at the midpoints of all four edges of the image (`imgSideHandles`, `hitSideHandle`, `istretch`) to stretch or compress it independently along X (left/right handles, `ew-resize`) or Y (top/bottom handles, `ns-resize`). Dragging a handle moves only that edge while keeping the opposite edge anchored in place, automatically enabling **Separate X/Y** (`imgT.separate`, `imgT.sx`, `imgT.sy`), auto-expanding the working area if needed (`ensureCanvasFits`), displaying a live scale readout near the cursor, and resampling from the original via bicubic interpolation on release (single Undo step). Hit priority: corner (rotate) → side handle (stretch) → interior (move).
+- **Version indicator in the status bar:** Added a right-aligned, non-shrinking version cell (`#stVer`, displaying `v2.4.1` from `APP_VERSION`) to the status bar so the active version remains visible regardless of status message length.
+
+### Fixed
+- **`Separate X/Y` scale jump:** Enabling **Separate X/Y** in **Format → Image** now initializes `imgT.sy` directly to the current `imgT.sx` instead of reverting to a stale Y scale value.
+
+## Requirements [2.4.1] - 2026-12-29
+
+### Added
+- **Interactive image stretching in Image mode:** Added square side handles (`8 × 8 px`) at the midpoints of all four edges of the image to stretch or compress it independently along X (left/right handles) or Y (top/bottom handles). Dragging a handle moves only that edge while keeping the opposite edge anchored in place, automatically enabling **Separate X/Y** (`imgT.separate`, `imgT.sx`, `imgT.sy`), auto-expanding the working area if needed, displaying a live scale readout near the cursor, and resampling from the original via bicubic interpolation on release (single Undo step). Hit priority: corner (rotate) → side handle (stretch) → interior (move).
+- **Version indicator in the status bar:** Added a right-aligned version cell (`v2.4.1`, read from `APP_VERSION`) to the status bar that remains visible regardless of status message length.
+
+### Changed
+- **Curve name visibility decoupled from `Source line → Show`:** Hiding a series' source line (`Format → Series → Source line → Show`) now hides only the connecting polyline while keeping its on-chart curve name visible (as long as the series itself is visible).
+- **Removed duplicate line-type warning:** Removed the warning shown in **Format → Series** when source, normalized, and model curves share the same line type.
+
+### Fixed
+- **`Separate X/Y` scale jump:** Enabling **Separate X/Y** in **Format → Image** now initializes the Y scale directly to the current X scale instead of reverting to a stale Y value.
+
+## Application [2.4.0] - 2026-12-29
+
+### Changed
+- **Curve name visibility decoupled from `Source line → Show`:** Hiding a series' source line (`Format → Series → Source line → Show`) now hides only the connecting polyline while keeping the series' on-chart curve name visible (as long as the series itself is visible).
+- **Removed duplicate line-type warning:** Removed the warning in **Format → Series** when source, normalized, and model curves share the same line type.
+
+## Requirements [2.4.0] - 2026-12-29
+
+### Added
+- **Arbitrary rotation angle for curve names (`Angle (°)`):** On-chart curve names (`series[].lbl.rot`) can now be rotated to any integer angle (`0…359°` clockwise; input accepted in `-360…360°`). Added an **Angle (°)** field under **Format → Series → Curve name** and updated the **Rotate** button step from `90°` to `45°`. Background fill, mouse hit-testing (drag, double-click, right-click), and the Grid-mode dashed selection box rotate cleanly with the label at any angle. Axis titles and the plot name remain restricted to `90°` increments.
+- **Context menu for on-chart labels:** Right-clicking a visible curve name, axis title, or plot name in **any mode** (`Image`, `Grid`, `Digitize`, `Process`) now opens a context menu with **Rotate (+45° / +90°)**, **Reset position**, **Hide / Hide axis titles** (with a status bar hint on how to re-enable), and **Edit in Format…** (activating the series and scrolling to **Curve name**, or opening the corresponding Axis / Plot Area pane). All modifying actions record a single Undo step.
+
+### Changed
+- **Unrestricted placement for dragged axis titles:** User-positioned X and Y axis titles can now be dragged freely anywhere on the canvas—including directly over axis tick numbers (rendered above tick labels with the title's background fill)—without hitting the 4 px tick-label clearance barrier or jumping across tick labels during dragging. Axis titles left in their default position (`u = 0.5`, `dy = 62` for X / `dx = -78` for Y, or restored via **Reset position**) continue to automatically clear large tick labels by 4 px.
+
+## Application [2.3.9] - 2026-12-28
+
+### Changed
+- **Unrestricted placement for dragged axis titles:** User-positioned X and Y axis titles (`axisTitlePos`, `setAxisTitleCenter`) can now be dragged freely anywhere on the canvas—including directly over axis tick numbers (rendered above tick labels with the title's background fill)—without hitting the 4 px tick-label clearance barrier or jumping across tick labels during dragging. Axis titles left in their default position (`u = 0.5`, `dy = 62` for X / `dx = -78` for Y, or restored via **Reset position**) continue to automatically clear large tick labels by 4 px.
+
+## Requirements [2.3.9] - 2026-12-28
+
+### Changed
+- **Unrestricted placement for dragged axis titles:** User-positioned X and Y axis titles can now be dragged freely anywhere on the canvas—including directly over axis tick numbers (rendered above tick labels with the title's background fill)—without hitting the 4 px tick-label clearance barrier or jumping across tick labels during dragging. Axis titles left in their default position (`u = 0.5`, `dy = 62` for X / `dx = -78` for Y, or restored via **Reset position**) continue to automatically clear large tick labels by 4 px.
+
+## Application [2.3.8] - 2026-12-28
+
+### Added
+- **Arbitrary rotation angle for curve names (`Angle (°)`):** On-chart curve names (`series[].lbl.rot`) can now be rotated to any integer angle (`0…359°` clockwise; input accepted in `-360…360°` via `normAngle`). Added an **Angle (°)** field under **Format → Series → Curve name** and updated the **Rotate** button step from `90°` to `45°`. Background fill, mouse hit-testing (`inTurnedBox` for drag, double-click, and right-click), and the Grid-mode dashed selection box rotate cleanly with the label at any angle, while axis-aligned bounding boxes (`serLabelMetrics`) are used only for automatic placement at the curve endpoint. Axis titles and the plot name remain restricted to `90°` increments.
+- **Context menu for on-chart labels:** Right-clicking a visible curve name, axis title, or plot name in **any mode** (`Image`, `Grid`, `Digitize`, `Process`) now opens a context menu (`hitNameAt` / `nameMenuItems`, taking priority over Digitize point/line menus) with **Rotate (+45° / +90°)**, **Reset position**, **Hide / Hide axis titles** (showing a status bar hint on where to re-enable), and **Edit in Format…** (activating the series and scrolling to **Curve name**, or opening the corresponding Axis / Plot Area pane). All modifying actions record a single Undo step.
+
+## Requirements [2.3.8] - 2026-12-28
+
+### Added
+- **Arbitrary rotation angle for curve names (`Angle (°)`):** On-chart curve names (`series[].lbl.rot`) can now be rotated to any integer angle (`0…359°` clockwise; input accepted in `-360…360°`). Added an **Angle (°)** field under **Format → Series → Curve name** and updated the **Rotate** button step from `90°` to `45°`. Background fill, mouse hit-testing (drag, double-click, right-click), and the Grid-mode dashed selection box rotate cleanly with the label at any angle. Axis titles and the plot name remain restricted to `90°` increments.
+- **Context menu for on-chart labels:** Right-clicking a visible curve name, axis title, or plot name in **any mode** (`Image`, `Grid`, `Digitize`, `Process`) now opens a context menu with **Rotate (+45° / +90°)**, **Reset position**, **Hide / Hide axis titles** (with a status bar hint on how to re-enable), and **Edit in Format…** (which activates the series and scrolls to **Curve name**, or opens the corresponding Axis / Plot Area pane). All modifying actions record a single Undo step.
+
+## Application [2.3.7] - 2026-12-27
+
+### Fixed
+- **Automatic nearest-point re-anchoring for legacy curve names:** When opening a project saved prior to v2.3.6 (`Open Project`, `Open Recent`, or drag-and-drop), any manually positioned on-chart curve name that has `(dx, dy)` offsets but lacks a curve anchor (`t: null`) is now automatically attached to the nearest point on its curve (`migrateLegacyCurveNames`, `nearestOnPoly`), evaluating the curve at 100% zoom relative to its endpoint so placement at 100% zoom remains identical while preventing drift during zooming. The migration runs without marking the project dirty or adding an Undo step, and reports the count of converted labels in the status bar.
+
+## Requirements [2.3.7] - 2026-12-27
+
+### Fixed
+- **Automatic nearest-point re-anchoring for legacy curve names:** When opening a project saved prior to v2.3.6 (`Open Project`, `Open Recent`, or drag-and-drop), any manually positioned on-chart curve name that has `(dx, dy)` offsets but lacks a curve anchor (`t: null`) is now automatically attached to the nearest point on its curve (evaluating the curve at 100% zoom relative to its endpoint so placement at 100% zoom remains identical while preventing drift during zooming). The migration runs without marking the project dirty or adding an Undo step, and reports the count of converted labels in the status bar.
+
+## Application [2.3.6] - 2026-12-27
+
+### Fixed
+- **Nearest-point anchoring for axis, plot, and curve titles:** All chart labels now anchor to the nearest point on their parent object with screen-pixel perpendicular offsets (`axisTitlePos`, `plotTitlePos`, `serPoly` / `reanchorSeriesLabel`) so they never drift away when zooming, panning, or changing axis ranges [0.1.17, 0.1.19]:
+  - **Axis titles (`titles.x`, `titles.y`):** Store along-axis position as a normalized fraction `u` of the frame side length (`0.5` = midpoint, values outside `0…1` allowed) and perpendicular distance (`dy` / `dx`) in screen pixels [0.1.17, 0.1.19].
+  - **Plot name (`titles.plot`):** Switched from working-area pixel offsets to frame-relative fraction `u` and screen-pixel distance `dy` [0.1.17, 0.1.19]. Replaced *Horizontal offset (px)* and *Vertical offset (px)* in **Format → Plot Area → Plot name** with **Position along the frame (%)** and **Distance from the frame (px)** [0.1.17, 0.1.19].
+  - **On-chart curve names (`series[].lbl`):** Dropping a dragged label in **Grid** mode anchors it to the nearest point along the curve's polyline (`t` along the connection axis) plus screen-pixel `(dx, dy)` [0.1.17, 0.1.19]. Moving or pasting a series shifts `t` with the curve, and changing **Connect points by** recalculates `t` [0.1.17, 0.1.19]. Unmoved labels remain anchored to the curve endpoint (`t: null`) [0.1.17, 0.1.19].
+- **Legacy project migration (`migrateTitleAnchors`):** Automatically converts frame-center `(dx, dy)` offsets from v2.3.5 and older projects into normalized `u` fractions (and initializes `t: null` for curve labels), preserving exact visual placement at 100% zoom [0.1.17, 0.1.19].
+
+## Requirements [2.3.6] - 2026-12-27
+
+### Fixed
+- **Nearest-point anchoring for axis, plot, and curve titles:** All chart labels now anchor to the nearest point on their parent object with screen-pixel perpendicular offsets so they never drift away when zooming, panning, or changing axis ranges [0.1.19]:
+  - **Axis titles (`titles.x`, `titles.y`):** Store along-axis position as a fraction `u` of the frame side length (`0.5` = midpoint, values outside `0…1` allowed) and perpendicular distance (`dy` / `dx`) in screen pixels [0.1.19].
+  - **Plot name (`titles.plot`):** Switched from working-area pixel offsets to frame-relative fraction `u` and screen-pixel distance `dy` [0.1.19]. Replaced *Horizontal offset (px)* and *Vertical offset (px)* in **Format → Plot Area → Plot name** with **Position along the frame (%)** and **Distance from the frame (px)** [0.1.19].
+  - **On-chart curve names (`series[].lbl`):** Dropping a dragged label in **Grid** mode anchors it to the nearest point along the curve's polyline (`t` along the connection axis) plus screen-pixel `(dx, dy)` [0.1.19]. Moving or pasting a series shifts `t` with the curve, and changing **Connect points by** recalculates `t` [0.1.19]. Unmoved labels remain anchored to the curve endpoint (`t: null`) [0.1.19].
+- **Legacy project migration:** Older project files automatically convert frame-center `(dx, dy)` offsets into normalized `u` fractions (and initialize `t: null` for curve labels), preserving exact visual placement at 100% zoom [0.1.19].
+
+## Application [2.3.5] - 2026-12-27
+
+### Added
+- **Multi-line `Notes` metadata field:** Added an eighth optional field (`metadata.notes`, up to 20,000 characters) to **Tools → Metadata…** with a vertically resizable multi-line textarea (`Enter` inserts a newline instead of submitting the dialog) [0.1.17, 0.1.19]. Preserves internal line breaks in project JSON (including copies saved via **Save Project Without Image…**), trims leading/trailing whitespace, and is excluded from TXT/CSV exports [0.1.17, 0.1.19].
+
+### Fixed
+- **Zoom-invariant axis title offsets:** Axis title `(dx, dy)` offsets from the midpoint of the grid frame edges (`axisTitlePos`, `setAxisTitleOffset`, Grid mode label dragging) are now stored and applied in screen pixels rather than scaling by `view.zoom`, matching on-chart curve name behavior [0.1.17, 0.1.19]. Axis titles maintain a constant screen distance from the frame and tick labels across zoom levels (preserving the 4 px minimum tick-label clearance) and track the pointer 1:1 during dragging [0.1.17, 0.1.19]. The plot title (`Plot name`) continues to scale in working-area pixels [0.1.17, 0.1.19]. Legacy `titles.x` and `titles.y` offsets from v2.2.2–v2.3.4 are read directly as screen pixels without rescaling [0.1.17, 0.1.19].
+
+## Requirements [2.3.5] - 2026-12-27
+
+### Added
+- **Multi-line `Notes` metadata field:** Added an eighth optional field (`metadata.notes`, up to 20,000 characters) to **Tools → Metadata…** with a vertically resizable multi-line textarea (`Enter` inserts a newline instead of submitting the dialog). Preserves internal line breaks in project JSON (including copies saved via **Save Project Without Image…**), trims leading/trailing whitespace, and is excluded from TXT/CSV exports.
+
+### Fixed
+- **Zoom-invariant axis title offsets:** Axis title `(dx, dy)` offsets from the midpoint of the grid frame edges (bottom for X, left for Y) are now stored and applied in screen pixels rather than scaling by `view.zoom`, matching on-chart curve name behavior. Axis titles maintain a constant screen distance from the frame and tick labels across zoom levels (preserving the 4 px minimum tick-label clearance) and track the pointer 1:1 during dragging in **Grid** mode. The plot title (`Plot name`) continues to scale in working-area pixels. Legacy `titles.x` and `titles.y` offsets from v2.2.2–v2.3.4 are read directly as screen pixels without rescaling.
+
+## Application [2.3.4] - 2026-12-27
+
+### Fixed
+- **Zoom-invariant curve name offsets:** Manually dragged on-chart curve names (`serLabelBox`, Grid mode label dragging) now store and apply their `(dx, dy)` offset from the curve endpoint in screen pixels rather than scaling by `view.zoom`, matching automatic label placement. Curve names no longer drift away from their curve when zooming in or overlap it when zooming out, and track the cursor 1:1 during dragging at any zoom level. Axis titles and the plot title remain anchored in working-area pixels. Legacy offsets from versions 2.2.2–2.3.3 are read directly as screen pixels without rescaling.
+
+## Requirements [2.3.4] - 2026-12-27
+
+### Fixed
+- **Zoom-invariant curve name offsets:** Manually dragged on-chart curve names now store their `(dx, dy)` offset from the curve endpoint in screen pixels rather than working-area pixels, matching the behavior of automatic label placement. Curve names no longer drift away from their curve when zooming in or overlap it when zooming out, while axis titles and the plot title remain anchored in working-area pixels. Legacy offsets from versions 2.2.2–2.3.3 are read directly as screen pixels without rescaling.
+
+## Application [2.3.3] - 2026-12-27
+
+### Added
+- **`File → Save Project Without Image…`:** Added a menu command (`saveWithoutImage`, `projectToJSON(true)`) to export an image-free copy of the current project (`<name>_no_image.json` by default) for safe sharing or publication without modifying the open project—leaving the embedded image, file handle, dirty state, Undo history, and recent files list untouched. The saved copy matches the state produced by **Remove Image** (`image: null`, `imageId: null`, reset image transforms, while keeping the working area, grid, axes, series, and metadata). Disabled when no image is loaded.
+- **Project `License` metadata field:** Added a seventh optional field (`metadata.license`, placeholder `Creative Commons Attribution 4.0 International (CC BY 4.0)`) to **Tools → Metadata…** and widened the dialog (`820 px`) to accommodate license strings. Legacy projects open with an empty `license` field.
+- **Source image copyright notice & underline formatting in `About`:** Added a *Project files and source pictures* section to the **About** disclaimer clarifying that project licenses (such as CC BY 4.0) cover the digitized project data and not embedded third-party source images, and recommending **Save Project Without Image…** or **Remove Image** alongside source attribution in **Tools → Metadata…**. Enabled `<u>` tag rendering in the **About** rich-text sanitizer (`RICH_TAGS`).
+
+## Requirements [2.3.3] - 2026-12-27
+
+### Added
+- **`File → Save Project Without Image…`:** Added a command to export an image-free copy of the current project (`<name>_no_image.json` by default) for sharing or publishing without altering the open project—keeping the image, file handle, dirty state, Undo history, and recent files list intact. The exported copy matches the output of **Remove Image** (`image: null`, `imageId: null`, reset image transforms, while preserving the working area, grid, axes, series, and metadata). Disabled when no image is loaded.
+- **Project license metadata field (`License`):** Added a seventh optional field (`metadata.license`, placeholder `CC BY 4.0`) to **Tools → Metadata…** so authors can specify the distribution license for their digitized project data. Legacy projects open with an empty `license` field.
+- **Image copyright notice in `About`:** Added a *Project files and source pictures* section to the **About** disclaimer clarifying that project licenses (such as CC BY 4.0) cover the digitized project data and not the embedded source image, and recommending **Save Project Without Image…** or **Remove Image** alongside source attribution in **Tools → Metadata…**.
+
+## Application [2.3.2] - 2026-12-27
+
+### Performance
+- **Layered rendering during label dragging:** Dragging an axis title, plot title, or on-chart curve name in **Grid** mode (`renderDrag`, `buildDragLayer`, `drawDragFrame`) now caches the static scene below (`A`) and above (`B`) the active label into two offscreen canvases on the first pointer move, compositing only the cached layers, the dragged label, and mode overlays on subsequent frames. Frame time no longer scales with the number of curves, points, or image resolution, while preserving exact Z-order, offsets, and Undo history.
+
+## Requirements [2.3.2] - 2026-12-27
+
+### Performance
+- **Layered rendering during label dragging:** Dragging an axis title, plot title, or on-chart curve name in **Grid** mode now caches the static scene below and above the active label into two offscreen layers on the first pointer move, compositing only the cached layers, the dragged label, and selection overlays on subsequent frames. Frame time no longer depends on the number of curves, data points, or image resolution, while preserving identical geometry, offsets, and Undo history.
+
+## Application [2.3.1] - 2026-12-27
+
+### Added
+- **Global curve names toggle (`Show curve names`):** Added **Show curve names** (`titles.curves = {on, all}`) and **Show axis titles** (synced with *Show titles (both axes)*) under **Format → Plot Area → Display** [0.1.11]. Enabled in "show all" mode (`{on: true, all: true}`) by default in new projects; toggles all labels when no per-series selection exists, preserves per-series selections when present, and converts "show all" into explicit per-series flags if an individual label is unchecked [0.1.11]. Added a status hint in **Format → Series → Curve name** when curve names are globally disabled, and migrated legacy projects without altering their visual appearance [0.1.11].
+
+### Fixed
+- **Rotated background boxes for plot and curve names:** Fixed background rectangle dimensions when plot names or on-chart curve names are rotated by `90°` or `270°` (`drawPlotTitle`, `drawSeriesLabels`) so the background rotates together with the text and matches the mouse hit-test area [0.1.11].
+- **Label geometry & text width caching:** Added epoch-based caching (`geomEpoch`) for axis tick label rectangles (`tickLabelRects`), curve endpoint coordinates (`serEndScreen`), and font+text width measurements (`textW`) so mouse hover and label dragging do not recalculate layout geometry on every pointer move [0.1.11].
+
+## Requirements [2.3.1] - 2026-12-27
+
+### Added
+- **Global curve names toggle (`Show curve names`):** Added **Show curve names** (`titles.curves = {on, all}`) and **Show axis titles** (synced with *Show titles (both axes)*) to **Format → Plot Area → Display**. Enabled in "show all" mode (`{on: true, all: true}`) by default in new projects; toggles all labels when no per-series selection exists, preserves per-series choices when present, and materializes per-series flags if an individual label is unchecked while in "all" mode. Legacy projects migrate with their existing visual state preserved.
+
+### Fixed
+- **Rotated background boxes for plot and curve names:** Fixed background rectangle rendering for rotated (`90°` / `270°`) plot names and on-chart curve names so the background rotates with the text and matches the mouse hit-test area.
+- **Label geometry & text width caching:** Cached axis tick label rectangles, curve endpoint positions, and font+text width measurements per scene change rather than recalculating on every pointer move or redraw, eliminating lag when dragging labels with many curves and minor tick labels.
+
+## Application [2.3.0] - 2026-12-27
+
+### Added
+- **Image-free projects (`Remove Image` / `Save Image…`):** Added **Remove Image** and **Save Image…** commands to the **File** menu and **Format → Image → Image file**. **Remove Image** deletes all image data and transformation state (`angle`, `sx`, `sy`, `left`, `top`, `transp`) from the project while preserving the working area size, grid frame, axes, series, and styling (undoable via `Ctrl+Z` until the project is closed). **Save Image…** exports the full fitted working area (`W × H` on an opaque white background, without overlays) as lossless PNG—or writes the original bytes in the source format if unmodified—allowing exact pixel-for-pixel restoration via **Open Image…**.
+- **Source metadata (`Tools → Metadata…`):** Added a modal dialog under **Tools → Metadata…** to edit six optional source fields (`sourcePublisher`, `sourceDocument`, `sourceUrl`, `sourcePage`, `sourceFigure`, `digitizedBy`, up to 2000 characters each). Stored in a top-level `metadata` section serialized immediately after `version` in the project JSON; excluded from TXT/CSV exports and never cached outside the project file.
+
+### Changed
+- **Empty project creation (`New Project`):** `File → New Project` now creates an empty `1000 × 700 px` image-free project in **Image** mode directly without prompting for an image file.
+- **Grid preservation on `Open Image…`:** Loading an image into a project that already has a modified grid frame/axis bounds or existing series now preserves the grid, axes, and series instead of resetting the frame to default percentages.
+- **Image-free UI & JSON layout:** When no image is loaded, **Format → Image** hides transformation and transparency controls, allows resizing the working area down to `1 × 1 px`, and disables **Fit to image**, **Hide Image**, **Save Image…**, and **Remove Image** (as well as **View → Show/Hide Image** and **Hide Image in Grid Mode**). In project JSON files, the `image` section is now serialized last (`null` when absent).
+
+## Requirements [2.3.0] - 2026-12-27
+
+### Added
+- **Image-free projects & image management (`Remove Image` / `Save Image…`):** Added **Remove Image** and **Save Image…** commands to the **File** menu and **Format → Image → Image file**. **Remove Image** strips all image data and transformation state from the project while preserving the working area size, grid, axes, series, and styling (undoable within the session). **Save Image…** exports the full fitted working area (`W × H` on an opaque white background, without overlays) as lossless PNG—or writes the original bytes in the source format if unmodified—allowing exact pixel-for-pixel restoration via **Open Image…**.
+- **Source metadata (`Tools → Metadata…`):** Added a modal dialog under **Tools → Metadata…** to store six optional source fields (`sourcePublisher`, `sourceDocument`, `sourceUrl`, `sourcePage`, `sourceFigure`, `digitizedBy`) in a top-level `metadata` object placed immediately after `version` in the project JSON. Metadata is excluded from TXT/CSV exports and never cached outside the project file.
+
+### Changed
+- **Empty project creation (`New Project`):** `File → New Project` now creates an empty `1000 × 700 px` image-free project in **Image** mode directly without prompting for an image file.
+- **Grid preservation on `Open Image…`:** Loading an image into a project that already has a configured grid or series now preserves the existing grid frame, axes, and series instead of resetting the frame to default percentages.
+- **Image-free UI state:** When no image is loaded, **Format → Image** hides transformation and transparency controls, allows shrinking the working area down to `1 × 1 px`, and disables **Fit to image**, **Hide Image**, **Save Image…**, and **Remove Image**. In project JSON files, the `image` section is now serialized last.
+
+## Application [2.2.2] - 2026-12-27
+
+### Added
+- **On-chart curve names:** Added support for displaying series titles directly on the chart (`series[].lbl`), anchored to the last in-range point along the connection axis. Labels can be dragged in **Grid** mode (with top hit-test priority), copied/pasted along with the series, and configured under **Format → Series → Curve name** (`Show`, `Font size`, `Background color`, `None`, `Rotate`, `Reset position`). Enabled by default for new series; disabled by default when opening legacy project files.
+- **Grid mode double-click navigation:** Double-clicking X or Y axis tick labels (major or minor) now opens **Horizontal Axis** or **Vertical Axis** in the Format pane. Double-clicking an on-chart curve name activates that series and opens **Series**.
+- **Embedded application icon:** Added an inline 64×64 SVG favicon (`<link rel="icon">`) to the single-file HTML application, also rendered in the **Version** section of the **About** dialog.
+
+### Fixed
+- **Zoom-anchored axis and plot titles:** Axis titles and the plot name are now anchored to the midpoints of the grid frame edges with offsets stored in working-area pixels (`dx`, `dy` multiplied by zoom on render), keeping labels aligned with the drawing during zooming and panning while preserving a constant font size. Added minimum screen clearances (4 px outside the outer edge of visible axis tick labels, 2 px above the top plot frame) to prevent overlap at low zoom levels.
+
+## Requirements [2.2.2] - 2026-12-27
+
+### Added
+- **On-chart curve names:** Each series can now display its title as a label directly on the chart, anchored to the end of the curve. Labels can be dragged in **Grid** mode and configured under **Format → Series → Curve name** (`Show`, `Font size`, `Background color`, `None`, `Rotate`, `Reset position`). Enabled by default for new series; disabled when migrating legacy projects (`series[].lbl`).
+- **Grid mode double-click navigation:** Double-clicking X or Y axis tick numbers (major or minor) now opens **Horizontal Axis** or **Vertical Axis** in the Format pane. Double-clicking a curve name activates the corresponding series and opens **Series**.
+- **Embedded application icon:** Added an inline 64×64 SVG favicon to the single-file application, also displayed in the **Version** section of the **About** dialog.
+
+### Fixed
+- **Zoom-anchored axis and plot titles:** Axis titles and the plot title are now anchored to the grid frame with offsets stored in working-area pixels rather than screen pixels, ensuring they move properly with the chart when zooming and panning while keeping a constant font size. Added minimum screen clearances (4 px from outer axis tick labels, 2 px from the top plot frame) to prevent overlap at low zoom levels.
+
 ## Application [2.2.1] - 2026-12-26
 
 ### Added
