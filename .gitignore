@@ -1,0 +1,26 @@
+Debug/
+
+Release/
+
+settings/
+
+*.dep
+
+*.bin
+
+*.gbl
+
+*.o
+
+*.pbi
+
+*.xcl
+
+*.lst
+
+*.out
+
+*.bak
+
+# Local release packaging directory
+/releases/
