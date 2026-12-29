@@ -10,6 +10,21 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.4.0] - 2026-12-29
+
+### Changed
+- **Curve name visibility decoupled from `Source line → Show`:** Hiding a series' source line (`Format → Series → Source line → Show`) now hides only the connecting polyline while keeping the series' on-chart curve name visible (as long as the series itself is visible).
+- **Removed duplicate line-type warning:** Removed the warning in **Format → Series** when source, normalized, and model curves share the same line type.
+
+## Requirements [2.4.0] - 2026-12-29
+
+### Added
+- **Arbitrary rotation angle for curve names (`Angle (°)`):** On-chart curve names (`series[].lbl.rot`) can now be rotated to any integer angle (`0…359°` clockwise; input accepted in `-360…360°`). Added an **Angle (°)** field under **Format → Series → Curve name** and updated the **Rotate** button step from `90°` to `45°`. Background fill, mouse hit-testing (drag, double-click, right-click), and the Grid-mode dashed selection box rotate cleanly with the label at any angle. Axis titles and the plot name remain restricted to `90°` increments.
+- **Context menu for on-chart labels:** Right-clicking a visible curve name, axis title, or plot name in **any mode** (`Image`, `Grid`, `Digitize`, `Process`) now opens a context menu with **Rotate (+45° / +90°)**, **Reset position**, **Hide / Hide axis titles** (with a status bar hint on how to re-enable), and **Edit in Format…** (activating the series and scrolling to **Curve name**, or opening the corresponding Axis / Plot Area pane). All modifying actions record a single Undo step.
+
+### Changed
+- **Unrestricted placement for dragged axis titles:** User-positioned X and Y axis titles can now be dragged freely anywhere on the canvas—including directly over axis tick numbers (rendered above tick labels with the title's background fill)—without hitting the 4 px tick-label clearance barrier or jumping across tick labels during dragging. Axis titles left in their default position (`u = 0.5`, `dy = 62` for X / `dx = -78` for Y, or restored via **Reset position**) continue to automatically clear large tick labels by 4 px.
+
 ## Application [2.3.9] - 2026-12-28
 
 ### Changed

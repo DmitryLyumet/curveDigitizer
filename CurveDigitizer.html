@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.3.9';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.4.0';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name — file"); NOT written to the project file
 </script>
 
@@ -59,7 +59,7 @@ A project without its source image retains its digitized data, calibration, form
 <script type="text/plain" id="LICENSE_TEXT">
 MIT License
 
-Copyright (c) 2026 Dimitry S.Lyumet
+Copyright (c) 2026 Dimitry S. Lyumet
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -511,7 +511,7 @@ function setConnAxis(s, v) {           // "Connect points by": a name placed by 
 }
 function serLabelBox(s) {              // null when the name is not shown (spec 7.13)
   const L = s.lbl;
-  if (!L || !nameShown(s) || !s.visible || s.lshow === false || gridHidden()) return null;
+  if (!L || !nameShown(s) || !s.visible /*|| s.lshow === false*/ || gridHidden()) return null;
   const auto = !(Number.isFinite(L.dx) && Number.isFinite(L.dy));
   const a = serAnchorScreen(s, auto ? null : L.t); if (!a) return null;
   const m = serLabelMetrics(s);
@@ -2487,7 +2487,7 @@ function seriesPane() {
     const S = activeSeries;
     const types = [s.ltype, s.rltype, s.mltype];
     const warn = el('div', {className: 'small', style: 'color:#c00'});
-    if (new Set(types).size < 3) warn.textContent = '⚠ Line types of source / normalized / model curves should differ.';
+/*    if (new Set(types).size < 3) warn.textContent = '⚠ Line types of source / normalized / model curves should differ.';*/
     out.push(grp('Active series',
       row('Title', fld('text', () => S().title, v => S().title = v.trim())),
       row('Visible', fld('check', () => S().visible, v => S().visible = v)),
@@ -2526,7 +2526,7 @@ function seriesPane() {
       row('Angle (°)', fld('int', () => normAngle(lblOf(S()).rot), v => LB().rot = normAngle(v), {min: -360, max: 360, err: 'A whole number of degrees: −360 … 360 (clockwise)'})),
       row('Rotation: ' + normAngle(lblOf(S()).rot) + '°', el('button', {textContent: 'Rotate', title: 'Rotate 45° clockwise', onclick: () => commit(() => { LB().rot = (normAngle(LB().rot) + 45) % 360; })})),
       row('', el('button', {textContent: 'Reset position', title: 'Put the name just right of the end of the curve; the rotation is kept', onclick: () => commit(() => { LB().t = null; LB().dx = null; LB().dy = null; })})),
-      el('div', {className: 'small', textContent: 'The name of the series on the graph (it is the series title). Drag it in Grid mode: it is attached to the nearest point of the curve and keeps its distance from that point (in screen pixels) when you zoom or pan. It is hidden when the series or its source line is hidden. The angle is any whole number of degrees (clockwise); Rotate adds 45°. Right-click the name for a short menu.'})));
+      el('div', {className: 'small', textContent: 'The name of the series on the graph (it is the series title). Drag it in Grid mode: it is attached to the nearest point of the curve and keeps its distance from that point (in screen pixels) when you zoom or pan. It is hidden when the series is hidden. The angle is any whole number of degrees (clockwise); Rotate adds 45°. Right-click the name for a short menu.'})));
   }
   if (s) {                         // Column names of THIS series (spec 8.2): last group of the Series element; the precision group moved to Format > Table
     const S = activeSeries;
