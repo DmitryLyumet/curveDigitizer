@@ -13,7 +13,7 @@
   ================================================================================================
 -->
 <script>
-const APP_VERSION = '2.4.1';        // shown in Help > About (block Version); also written to the project file (field "version")
+const APP_VERSION = '2.4.2';        // shown in Help > About (block Version); also written to the project file (field "version")
 const APP_NAME = 'Curve Digitizer'; // application name: Help > About (dialog title, block Version) and the browser tab title ("[* ]name - file"); NOT written to the project file
 </script>
 
@@ -369,6 +369,7 @@ const META_FIELDS = [
   ,['notes', 'Notes', 'Cover note, acknowledgements, any remarks', {multiline: true, max: 20000}]      // free multi-line text
 ];
 const META_MAXLEN = 2000;
+const META_PREFILL = {license: true};          // fields whose grey hint is a ready value: the first click / Tab into the EMPTY field puts the hint into it as text (selected), so it need not be typed again
 const metaMax = opt => (opt && opt.max) || META_MAXLEN;           // 2000 characters per field, 20000 for the Notes
 function metaDefault() { const m = {}; for (const [k] of META_FIELDS) m[k] = ''; return m; }
 function normMeta(m) {                // anything but a string becomes an empty field; unknown keys are dropped; very long text is cut
@@ -3132,7 +3133,12 @@ function metadataDialog() {
   }}, {t: 'Cancel'}]);
   okBtn = dlg.dlg.querySelector('.ft button');
   for (const i of ins) if (i.tagName === 'INPUT') i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click(); } });
-  ins[0].focus();
+  ins.forEach((inp, i) => {                                    // the hint of a field listed in META_PREFILL becomes typed text when the empty field gets the focus
+    const key = META_FIELDS[i][0], hint = META_FIELDS[i][2];
+    if (!META_PREFILL[key] || inp.tagName !== 'INPUT') return;
+    inp.addEventListener('focus', () => { if (inp.value === '') { inp.value = hint; inp.select(); } });
+  });
+  ins[0].focus();      // the first field is focused BEFORE the handlers above would matter for it (it is not listed in META_PREFILL)
 }
 /* ===== File dialogs remember their folders (spec 12.2.1) =====
    Each kind of dialog has its own id: the browser reopens it in the folder used last time with the same id. */
