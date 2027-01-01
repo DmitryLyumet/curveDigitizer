@@ -10,6 +10,11 @@ All notable changes to Curve Digitizer are documented in this file.
 
 ### Requirements
 
+## Application [2.4.2] - 2027-01-01
+
+### Fixed
+- **Quick-fill `License` field in Metadata:** Focusing an empty **License** field in **Tools → Metadata…** automatically populates and selects the default license string (`Creative Commons Attribution 4.0 International (CC BY 4.0)`) so it can be accepted with a single click or replaced immediately.
+
 ## Application [2.4.1] - 2026-12-29
 
 ### Added
